@@ -154,7 +154,7 @@ async function startSaving() {
   pendingId = next.id;
   await setPendingId(next.id);
   render();
-  setStatus(`Opening ${next.name}. Tap Save in Google Maps, pick your list, then come back here.`, 'info');
+  setStatus(`Opening ${next.name}. Tap Save in Google Maps, then come back here.`, 'info');
   openInMaps(next);
 }
 
