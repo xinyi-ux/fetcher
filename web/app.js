@@ -12,6 +12,7 @@ import {
   toCsv,
 } from './lib/storage.js';
 import { buildPayload, fetchLinkText, hasReadableText, parseInput } from './lib/capture.js';
+import { toKml } from './lib/export.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -59,6 +60,7 @@ function render() {
   el('empty').classList.toggle('hidden', has);
   el('count').textContent = String(places.length);
   el('export').disabled = !has;
+  el('export-maps').disabled = !has;
   el('clear').disabled = !has;
 
   for (const place of places) {
@@ -95,17 +97,31 @@ async function refresh() {
   render();
 }
 
-function exportCsv() {
-  if (!places.length) return;
-  const blob = new Blob([toCsv(places)], { type: 'text/csv;charset=utf-8' });
+function download(content, filename, type) {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `fetcher-places-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function exportCsv() {
+  if (!places.length) return;
+  download(toCsv(places), `fetcher-places-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
+}
+
+function exportForMaps() {
+  if (!places.length) return;
+  const kml = toKml(places, {
+    title: `Fetcher ${new Date().toISOString().slice(0, 10)}`,
+    description: `${places.length} place${places.length === 1 ? '' : 's'} saved from Reels and videos.`,
+  });
+  download(kml, `fetcher-maps-${new Date().toISOString().slice(0, 10)}.kml`, 'application/vnd.google-earth.kml+xml');
+  setStatus('Downloaded the list. Import it at mymaps.google.com (Create a new map → Import).', 'success');
 }
 
 /* Settings */
@@ -281,6 +297,7 @@ el('toggle-settings').addEventListener('click', () =>
 );
 el('save-settings').addEventListener('click', saveSettingsForm);
 el('export').addEventListener('click', exportCsv);
+el('export-maps').addEventListener('click', exportForMaps);
 el('clear').addEventListener('click', async () => {
   if (!confirm('Remove every place from Fetcher? Google Maps lists are untouched.')) return;
   places = await clearPlaces();

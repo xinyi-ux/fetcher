@@ -179,14 +179,13 @@ textarea:focus {
   padding: 6px 0;
 }
 
-.primary-btn {
+.primary-btn,
+.secondary-btn {
   width: 100%;
   min-height: 46px;
   padding: 11px 14px;
   border: 0;
   border-radius: 11px;
-  background: var(--brand);
-  color: #fff;
   font: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -194,11 +193,26 @@ textarea:focus {
   transition: background 0.15s ease;
 }
 
+.primary-btn {
+  background: var(--brand);
+  color: #fff;
+}
+
 .primary-btn:hover:not(:disabled) {
   background: var(--brand-dark);
 }
 
-.primary-btn:disabled {
+.secondary-btn {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.secondary-btn:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.primary-btn:disabled,
+.secondary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -376,6 +390,12 @@ textarea:focus {
   color: var(--muted);
   font-size: 13px;
   text-align: center;
+}
+
+.mymaps {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .hidden {
