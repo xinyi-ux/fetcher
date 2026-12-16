@@ -121,7 +121,7 @@ function exportForMaps() {
     description: `${places.length} place${places.length === 1 ? '' : 's'} saved from Reels and videos.`,
   });
   download(kml, `fetcher-maps-${new Date().toISOString().slice(0, 10)}.kml`, 'application/vnd.google-earth.kml+xml');
-  setStatus('Downloaded the list. Import it at mymaps.google.com (Create a new map → Import).', 'success');
+  setStatus('Downloaded the list. Import it at mymaps.google.com on a computer (Create a new map → Import).', 'success');
 }
 
 /* Settings */
