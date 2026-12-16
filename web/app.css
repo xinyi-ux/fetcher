@@ -333,6 +333,18 @@ textarea:focus {
   word-break: break-word;
 }
 
+.badge {
+  display: inline-block;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
 .item-meta {
   color: var(--muted);
   font-size: 12.5px;
@@ -400,4 +412,39 @@ textarea:focus {
 
 .hidden {
   display: none !important;
+}
+
+.pending-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+
+.pending-bar-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pending-bar .primary-btn {
+  width: auto;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+body.with-bar {
+  padding-bottom: calc(78px + env(safe-area-inset-bottom));
 }

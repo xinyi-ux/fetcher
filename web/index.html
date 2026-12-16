@@ -84,16 +84,26 @@
         <ul id="list" class="list"></ul>
         <div id="empty" class="empty">Nothing yet. Paste a food Reel or video above.</div>
         <div class="mymaps">
-          <button id="export-maps" class="secondary-btn" disabled>Save the list to Google Maps</button>
+          <button id="save-to-maps" class="secondary-btn" disabled>Save to Google Maps</button>
           <p class="hint">
-            Downloads a KML file. Import it once at
+            Opens each place in the Google Maps app, one at a time. Tap Save there and pick
+            your list, then come back and tap “I saved it” — Fetcher keeps track so you never
+            lose your place.
+          </p>
+          <button id="export-maps" class="link-btn" disabled>Download a file for My Maps (needs a computer)</button>
+          <p class="hint">
+            A .kml file cannot be opened on a phone. Import it at
             <a href="https://mymaps.google.com" target="_blank" rel="noopener">mymaps.google.com</a>
-            on a computer — My Maps cannot import on a phone browser — and the whole list
-            appears in Google Maps under Saved → Maps.
+            on a computer and the whole list appears in Google Maps under Saved → Maps.
           </p>
         </div>
       </section>
     </main>
+
+    <div id="pending-bar" class="pending-bar hidden">
+      <span id="pending-name" class="pending-bar-name"></span>
+      <button id="confirm-saved" class="primary-btn">I saved it</button>
+    </div>
 
     <script type="module" src="app.js"></script>
   </body>

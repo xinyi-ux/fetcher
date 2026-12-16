@@ -11,6 +11,7 @@ export { DEFAULTS, toCsv, newPlaceId };
 
 const SETTINGS_KEY = 'fetcher.settings';
 const LIBRARY_KEY = 'fetcher.library';
+const PENDING_KEY = 'fetcher.pending';
 
 function read(key, fallback) {
   try {
@@ -81,6 +82,25 @@ export async function addPlaces(candidates) {
 export async function removePlace(id) {
   const existing = await listPlaces();
   return writeAll(existing.filter((p) => p.id !== id));
+}
+
+export async function markSavedToMaps(ids, flag = true) {
+  const wanted = new Set(ids);
+  const existing = await listPlaces();
+  for (const p of existing) {
+    if (wanted.has(p.id)) p.savedToMaps = flag;
+  }
+  return writeAll(existing);
+}
+
+/** Remembers which place is waiting for the user to come back from Google Maps. */
+export async function getPendingId() {
+  const id = read(PENDING_KEY, null);
+  return typeof id === 'string' && id ? id : null;
+}
+
+export async function setPendingId(id) {
+  write(PENDING_KEY, id || null);
 }
 
 export async function clearPlaces() {

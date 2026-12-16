@@ -4,11 +4,14 @@ import { DEFAULTS, isLlmConfigured, requiresApiKey } from '../src/lib/settings.j
 import {
   addPlaces,
   clearPlaces,
+  getPendingId,
   getSettings,
   listPlaces,
+  markSavedToMaps,
   newPlaceId,
   removePlace,
   saveSettings,
+  setPendingId,
   toCsv,
 } from './lib/storage.js';
 import { buildPayload, fetchLinkText, hasReadableText, parseInput } from './lib/capture.js';
@@ -24,6 +27,7 @@ const node = (tag, cls, text) => {
 
 const EXTERNAL_PATH = 'M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z';
 let places = [];
+let pendingId = null;
 
 function setStatus(message, tone = 'info') {
   const box = el('status');
@@ -61,13 +65,23 @@ function render() {
   el('count').textContent = String(places.length);
   el('export').disabled = !has;
   el('export-maps').disabled = !has;
+  el('save-to-maps').disabled = !has;
   el('clear').disabled = !has;
+
+  const pending = places.find((p) => p.id === pendingId) || null;
+  if (!pending) pendingId = null;
+  el('pending-bar').classList.toggle('hidden', !pending);
+  el('pending-name').textContent = pending ? pending.name : '';
+  document.body.classList.toggle('with-bar', Boolean(pending));
 
   for (const place of places) {
     const li = node('li', 'item');
 
     const main = node('div', 'item-main');
-    main.appendChild(node('div', 'item-name', place.name));
+    const nameRow = node('div', 'item-name');
+    nameRow.appendChild(document.createTextNode(place.name));
+    if (place.savedToMaps) nameRow.appendChild(node('span', 'badge', 'SAVED'));
+    main.appendChild(nameRow);
 
     const ratingText = typeof place.rating === 'number' ? `${place.rating.toFixed(1)}★` : '';
     const metaBits = [place.cuisine, place.city || place.area, ratingText].filter(Boolean).join(' · ');
@@ -122,6 +136,48 @@ function exportForMaps() {
   });
   download(kml, `fetcher-maps-${new Date().toISOString().slice(0, 10)}.kml`, 'application/vnd.google-earth.kml+xml');
   setStatus('Downloaded the list. Import it at mymaps.google.com on a computer (Create a new map → Import).', 'success');
+}
+
+/* Saving into the Google Maps app, one place at a time */
+
+function openInMaps(place) {
+  // A universal link hands over to the Maps app; on a phone the page stays put.
+  window.location.href = place.mapsUrl;
+}
+
+async function startSaving() {
+  const next = places.find((p) => !p.savedToMaps);
+  if (!next) {
+    setStatus('Every place is already marked as saved.', 'info');
+    return;
+  }
+  pendingId = next.id;
+  await setPendingId(next.id);
+  render();
+  setStatus(`Opening ${next.name}. Tap Save in Google Maps, pick your list, then come back here.`, 'info');
+  openInMaps(next);
+}
+
+async function confirmSaved(place) {
+  try {
+    await markSavedToMaps([place.id]);
+  } catch (err) {
+    setStatus(err.message || 'Could not update the list.', 'error');
+    return;
+  }
+
+  place.savedToMaps = true;
+  const next = places.find((p) => !p.savedToMaps);
+  pendingId = next ? next.id : null;
+  await setPendingId(pendingId);
+  render();
+
+  if (!next) {
+    setStatus('Done — every place is marked as saved.', 'success');
+    return;
+  }
+  setStatus(`Saved ${place.name}. Opening ${next.name}…`, 'success');
+  openInMaps(next);
 }
 
 /* Settings */
@@ -298,6 +354,11 @@ el('toggle-settings').addEventListener('click', () =>
 el('save-settings').addEventListener('click', saveSettingsForm);
 el('export').addEventListener('click', exportCsv);
 el('export-maps').addEventListener('click', exportForMaps);
+el('save-to-maps').addEventListener('click', startSaving);
+el('confirm-saved').addEventListener('click', () => {
+  const place = places.find((p) => p.id === pendingId);
+  if (place) confirmSaved(place);
+});
 el('clear').addEventListener('click', async () => {
   if (!confirm('Remove every place from Fetcher? Google Maps lists are untouched.')) return;
   places = await clearPlaces();
@@ -309,6 +370,7 @@ el('input').addEventListener('keydown', (event) => {
 });
 
 async function init() {
+  pendingId = await getPendingId();
   await refresh();
   const settings = await getSettings();
   if (!isLlmConfigured(settings)) {
