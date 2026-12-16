@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fetcher settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>Fetcher settings</h1>
+      <p class="lede">
+        Fetcher reads the caption and transcript of a video, asks a language model which
+        restaurants are named in it, then resolves each one to a Google Maps place.
+      </p>
+
+      <section class="card">
+        <h2>Language model</h2>
+        <p class="hint">
+          Any OpenAI-compatible endpoint works: OpenAI, DeepSeek, Moonshot, Groq, or Ollama at
+          <code>http://localhost:11434/v1</code>. This is what turns a caption into a list of names.
+        </p>
+
+        <label>
+          <span>Base URL</span>
+          <input id="llm-base" type="url" placeholder="https://api.openai.com/v1" spellcheck="false" />
+        </label>
+
+        <label>
+          <span>Model</span>
+          <input id="llm-model" type="text" placeholder="gpt-4o-mini" spellcheck="false" />
+        </label>
+
+        <label>
+          <span>API key</span>
+          <input id="llm-key" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off" />
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Google Maps</h2>
+        <p class="hint">
+          A Places API key is optional. Without it Fetcher still works, but each entry links to a
+          Maps search instead of the exact place, and saving is less reliable.
+        </p>
+
+        <label>
+          <span>Places API key</span>
+          <input id="places-key" type="password" placeholder="Optional" spellcheck="false" autocomplete="off" />
+        </label>
+
+        <label>
+          <span>Saved list name</span>
+          <input id="list-name" type="text" placeholder="e.g. Restaurants" spellcheck="false" />
+          <small>
+            The exact name of a Google Maps list you already created. Fetcher clicks that list in the
+            save panel on each place page. Leave empty to save to your default list.
+          </small>
+        </label>
+
+        <label>
+          <span>Max places per video</span>
+          <input id="max-places" type="number" min="1" max="50" step="1" />
+        </label>
+      </section>
+
+      <div class="actions">
+        <button id="save" class="primary-btn">Save settings</button>
+        <span id="status" class="status"></span>
+      </div>
+
+      <section class="card about">
+        <h2>What actually happens when you save a list</h2>
+        <p>
+          Google has no public API for adding a place to your saved lists, so Fetcher opens each
+          place page in a background tab and clicks the Save control and then your list. That part
+          depends on Google Maps' internal markup and can break when they redesign. When it does,
+          the tabs stay open so you can save manually with one click.
+        </p>
+        <p>
+          The reliable escape hatch is <strong>Export CSV</strong> in the popup. Import that file at
+          <a href="https://mymaps.google.com" target="_blank" rel="noopener">mymaps.google.com</a>
+          to get every place into a real Google map.
+        </p>
+        <p>
+          Your saved places and API keys live in this browser's local extension storage. Nothing is
+          sent anywhere except your chosen model endpoint and Google's Places API.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
