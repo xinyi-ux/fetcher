@@ -16,23 +16,32 @@
       <section class="card">
         <h2>Language model</h2>
         <p class="hint">
-          Any OpenAI-compatible endpoint works: OpenAI, DeepSeek, Moonshot, Groq, or Ollama at
-          <code>http://localhost:11434/v1</code>. This is what turns a caption into a list of names.
+          Any OpenAI-compatible endpoint works. Free options that need no payment card: Google
+          Gemini and Groq. Ollama runs entirely on this machine and needs no key at all.
         </p>
 
         <label>
           <span>Base URL</span>
-          <input id="llm-base" type="url" placeholder="https://api.openai.com/v1" spellcheck="false" />
+          <input
+            id="llm-base"
+            type="url"
+            placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+            spellcheck="false"
+          />
         </label>
 
         <label>
           <span>Model</span>
-          <input id="llm-model" type="text" placeholder="gpt-4o-mini" spellcheck="false" />
+          <input id="llm-model" type="text" placeholder="gemini-2.5-flash" spellcheck="false" />
         </label>
 
         <label>
           <span>API key</span>
-          <input id="llm-key" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off" />
+          <input id="llm-key" type="password" placeholder="AIza… or sk-…" spellcheck="false" autocomplete="off" />
+          <small>
+            Free key from aistudio.google.com (Gemini) or console.groq.com (Groq). Leave empty only
+            when the base URL points at localhost.
+          </small>
         </label>
       </section>
 

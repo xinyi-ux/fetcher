@@ -1,4 +1,4 @@
-import { getSettings } from './lib/settings.js';
+import { getSettings, isLlmConfigured } from './lib/settings.js';
 import { extractRestaurants } from './lib/llm.js';
 import { resolvePlace, searchUrl } from './lib/places.js';
 import { addPlaces, listPlaces, markSavedToMaps, newPlaceId } from './lib/store.js';
@@ -76,7 +76,7 @@ async function handleFetch(tabId, url) {
   }
 
   const settings = await getSettings();
-  if (!settings.llmKey) {
+  if (!isLlmConfigured(settings)) {
     throw new Error('NO_LLM_KEY');
   }
 

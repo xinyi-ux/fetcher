@@ -1,6 +1,6 @@
 import { detectPlatform } from './lib/platform.js';
 import { listPlaces, removePlace, clearPlaces, toCsv } from './lib/store.js';
-import { getSettings, hasLlmKey } from './lib/settings.js';
+import { getSettings, isLlmConfigured } from './lib/settings.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -110,13 +110,13 @@ async function initContext() {
     fetchBtn.disabled = true;
   }
 
-  if (!(await hasLlmKey())) {
+  const settings = await getSettings();
+  hasPlacesKey = Boolean(settings.placesKey);
+
+  if (!isLlmConfigured(settings)) {
     fetchBtn.disabled = true;
     setStatus('Add a model API key in settings before fetching.', 'error');
   }
-
-  const settings = await getSettings();
-  hasPlacesKey = Boolean(settings.placesKey);
 }
 
 async function runFetch() {

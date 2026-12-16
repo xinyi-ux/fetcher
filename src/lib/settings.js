@@ -1,6 +1,6 @@
 export const DEFAULTS = {
-  llmBaseUrl: 'https://api.openai.com/v1',
-  llmModel: 'gpt-4o-mini',
+  llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  llmModel: 'gemini-2.5-flash',
   llmKey: '',
   placesKey: '',
   mapsListName: '',
@@ -19,7 +19,20 @@ export async function saveSettings(patch) {
   return next;
 }
 
-export async function hasLlmKey() {
-  const s = await getSettings();
-  return Boolean(s.llmKey && s.llmModel && s.llmBaseUrl);
+function isLocalEndpoint(baseUrl) {
+  try {
+    const host = new URL(baseUrl).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function requiresApiKey(settings) {
+  return !isLocalEndpoint(settings.llmBaseUrl);
+}
+
+export function isLlmConfigured(settings) {
+  if (!settings.llmBaseUrl || !settings.llmModel) return false;
+  return Boolean(settings.llmKey) || !requiresApiKey(settings);
 }

@@ -3,6 +3,8 @@
  * establishments, using any OpenAI-compatible chat completions endpoint.
  */
 
+import { isLlmConfigured } from './settings.js';
+
 export const SYSTEM_PROMPT = `You extract named food and drink establishments from the captions, titles and transcripts of short-form social videos, so a human can save them to a map.
 
 Return ONLY valid JSON, no markdown fences, no commentary:
@@ -95,17 +97,17 @@ function normalizeList(parsed) {
 }
 
 export async function extractRestaurants(payload, settings) {
-  if (!settings.llmKey) {
+  if (!isLlmConfigured(settings)) {
     throw new Error('No model API key set. Open Fetcher settings to add one.');
   }
 
   const base = String(settings.llmBaseUrl || '').replace(/\/+$/, '');
+  const headers = { 'Content-Type': 'application/json' };
+  if (settings.llmKey) headers.Authorization = `Bearer ${settings.llmKey}`;
+
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${settings.llmKey}`,
-    },
+    headers,
     body: JSON.stringify({
       model: settings.llmModel,
       temperature: 0,
