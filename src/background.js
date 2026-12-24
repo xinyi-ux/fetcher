@@ -5,8 +5,11 @@ import { addPlaces, listPlaces, markSavedToMaps, newPlaceId } from './lib/store.
 import { detectPlatform } from './lib/platform.js';
 import { classifyPlace } from './lib/search.js';
 import { scrapePageInPage, scrapeYouTubeInPage } from './lib/page-scrape.js';
+import { parseStoryboardSpec, pickTileIndexes, storyboardTileCount, storyboardTileUrl } from './lib/storyboard.js';
 
 const MAX_BATCH = 15;
+// Contact sheets sent to the vision model per YouTube fetch.
+const STORYBOARD_TILES = 6;
 
 function decodeEntities(s) {
   return s
@@ -36,6 +39,64 @@ async function fetchTranscript(captionsUrl) {
   }
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+async function fetchTileDataUrl(url) {
+  const res = await fetch(url);
+  if (!res.ok) return '';
+  const blob = await res.blob();
+  const mime = blob.type || 'image/webp';
+  const base64 = arrayBufferToBase64(await blob.arrayBuffer());
+  return `data:${mime};base64,${base64}`;
+}
+
+/**
+ * Downloads a spread of YouTube storyboard contact sheets and returns them as
+ * data URLs for the vision model. Best effort: any failure yields [] and the
+ * text path still works.
+ */
+async function fetchStoryboardImages(spec, recommendedLevel) {
+  const parsed = parseStoryboardSpec(spec);
+  if (!parsed || !parsed.levels.length) return [];
+
+  // Try the renderer's recommended level first, then every tier high→low.
+  const levelOrder = [];
+  if (Number.isInteger(recommendedLevel) && recommendedLevel >= 0) levelOrder.push(recommendedLevel);
+  for (let l = parsed.levels.length - 1; l >= 0; l -= 1) {
+    if (!levelOrder.includes(l)) levelOrder.push(l);
+  }
+
+  for (const level of levelOrder) {
+    const meta = parsed.levels[level];
+    if (!meta) continue;
+
+    const count = storyboardTileCount(meta) || 0;
+    const indexes = count
+      ? pickTileIndexes(count, STORYBOARD_TILES)
+      : [0, 1, 2, 3, 4, 5];
+
+    const images = [];
+    for (const tile of indexes) {
+      try {
+        const dataUrl = await fetchTileDataUrl(storyboardTileUrl(parsed, level, tile, meta));
+        if (dataUrl) images.push(dataUrl);
+      } catch (e) {
+        /* one tile failed; keep the rest */
+      }
+    }
+    if (images.length) return images.slice(0, STORYBOARD_TILES);
+  }
+  return [];
+}
+
 async function scrapeTab(tabId, platform) {
   const [dom] = await chrome.scripting.executeScript({
     target: { tabId },
@@ -58,6 +119,10 @@ async function scrapeTab(tabId, platform) {
 
   const domResult = dom?.result || {};
   const transcript = platform === 'youtube' ? await fetchTranscript(extra.captionsUrl) : '';
+  const images =
+    platform === 'youtube' && extra.storyboardSpec
+      ? await fetchStoryboardImages(extra.storyboardSpec, extra.storyboardLevel)
+      : [];
 
   return {
     platform,
@@ -66,28 +131,13 @@ async function scrapeTab(tabId, platform) {
     transcript,
     visibleText: domResult.visibleText || '',
     altText: domResult.altText || '',
+    images,
     url: domResult.url || '',
   };
 }
 
-async function handleFetch(tabId, url) {
-  const platform = detectPlatform(url);
-  if (!platform) {
-    throw new Error('Open an Instagram Reel or a YouTube video, then try again.');
-  }
-
-  const settings = await getSettings();
-  if (!isLlmConfigured(settings)) {
-    throw new Error('NO_LLM_KEY');
-  }
-
-  const payload = await scrapeTab(tabId, platform.id);
-  if (!payload.description && !payload.transcript && !payload.visibleText) {
-    throw new Error('Could not read any text from this page. Try scrolling so the caption loads.');
-  }
-
-  const extracted = await extractRestaurants(payload, settings);
-
+/** Resolves every extracted venue and builds stored records. */
+async function buildRecords(extracted, settings, source) {
   const warnings = [];
   const records = [];
   for (const item of extracted) {
@@ -114,14 +164,37 @@ async function handleFetch(tabId, url) {
       savedToMaps: false,
       createdAt: new Date().toISOString(),
       source: {
-        url,
-        platform: platform.id,
-        title: payload.pageTitle,
+        url: source.url || '',
+        platform: source.platform || '',
+        title: source.title || '',
       },
     };
     record.category = classifyPlace(record).primary;
     records.push(record);
   }
+  return { records, warnings };
+}
+
+async function handleFetch(tabId, url) {
+  const platform = detectPlatform(url);
+  if (!platform) {
+    throw new Error('Open an Instagram Reel or a YouTube video, then try again.');
+  }
+
+  const settings = await getSettings();
+  if (!isLlmConfigured(settings)) {
+    throw new Error('NO_LLM_KEY');
+  }
+
+  const payload = await scrapeTab(tabId, platform.id);
+  const hasImages = Array.isArray(payload.images) && payload.images.length > 0;
+  if (!payload.description && !payload.transcript && !payload.visibleText && !hasImages) {
+    throw new Error('Could not read any text or frames from this page. Try scrolling so the caption loads.');
+  }
+
+  const extracted = await extractRestaurants(payload, settings);
+  const source = { url, platform: platform.id, title: payload.pageTitle };
+  const { records, warnings } = await buildRecords(extracted, settings, source);
 
   const { added, duplicates } = await addPlaces(records);
   return {
@@ -129,8 +202,28 @@ async function handleFetch(tabId, url) {
     added,
     duplicates,
     warnings,
-    source: { url, platform: platform.id, title: payload.pageTitle },
+    frames: payload.images.length || 0,
+    source,
   };
+}
+
+/** Manual screenshot/photo upload from the popup: images plus optional text. */
+async function handleFetchImages(images, text) {
+  const settings = await getSettings();
+  if (!isLlmConfigured(settings)) throw new Error('NO_LLM_KEY');
+
+  const payload = {
+    platform: 'upload',
+    description: String(text || '').slice(0, 4000),
+    images: Array.isArray(images) ? images.slice(0, 6) : [],
+  };
+  if (!payload.images.length) throw new Error('Add at least one screenshot or photo.');
+
+  const extracted = await extractRestaurants(payload, settings);
+  const source = { url: '', platform: 'upload', title: '' };
+  const { records, warnings } = await buildRecords(extracted, settings, source);
+  const { added, duplicates } = await addPlaces(records);
+  return { found: extracted.length, added, duplicates, warnings, frames: payload.images.length, source };
 }
 
 function sleep(ms) {
@@ -258,6 +351,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   switch (message?.type) {
     case 'FETCH':
       return reply(handleFetch(message.tabId, message.url));
+    case 'FETCH_IMAGES':
+      return reply(handleFetchImages(message.images || [], message.text || ''));
     case 'SAVE_TO_MAPS':
       return reply(handleSaveToMaps(message.ids || []));
     default:

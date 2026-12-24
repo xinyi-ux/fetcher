@@ -59,7 +59,14 @@ export function scrapePageInPage() {
 
 /** Runs in the page's MAIN world so it can reach YouTube's player globals. */
 export function scrapeYouTubeInPage() {
-  const out = { title: '', description: '', captionsUrl: '', durationSeconds: 0 };
+  const out = {
+    title: '',
+    description: '',
+    captionsUrl: '',
+    durationSeconds: 0,
+    storyboardSpec: '',
+    storyboardLevel: -1,
+  };
   try {
     const resp = window.ytInitialPlayerResponse || {};
     const details = resp.videoDetails || {};
@@ -73,6 +80,13 @@ export function scrapeYouTubeInPage() {
       const english = tracks.find((t) => (t.languageCode || '').toLowerCase().startsWith('en'));
       const chosen = english || tracks[0];
       out.captionsUrl = chosen && chosen.baseUrl ? chosen.baseUrl : '';
+    }
+
+    const sb = resp.storyboards && resp.storyboards.playerStoryboardSpecRenderer;
+    if (sb && typeof sb.spec === 'string') {
+      out.storyboardSpec = sb.spec;
+      const level = Number(sb.recommendedLevel);
+      out.storyboardLevel = Number.isInteger(level) ? level : -1;
     }
   } catch (e) {
     out.error = String(e && e.message ? e.message : e);

@@ -27,6 +27,12 @@
     <section class="capture">
       <div id="page-context" class="page-context">Checking this tab…</div>
       <button id="fetch" class="primary-btn">Fetch restaurants from this page</button>
+      <div class="attach-row">
+        <button id="add-images" class="attach-btn" type="button">Add screenshots / photos</button>
+        <input id="image-files" type="file" accept="image/*" multiple hidden />
+      </div>
+      <div id="image-preview" class="image-preview" hidden></div>
+      <button id="fetch-images" class="secondary-btn" disabled>Identify attached images</button>
       <div id="status" class="status" role="status"></div>
     </section>
 

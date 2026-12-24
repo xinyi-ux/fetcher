@@ -2,6 +2,7 @@ import { detectPlatform } from './lib/platform.js';
 import { listPlaces, removePlace, clearPlaces, savePlaces, toCsv } from './lib/store.js';
 import { getSettings, isLlmConfigured } from './lib/settings.js';
 import { categoryLabel, classifyPlace, effectiveCategory } from './lib/search.js';
+import { MAX_IMAGE_COUNT, fileToScaledDataUrl, imageFiles } from './lib/images.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -14,6 +15,7 @@ const node = (tag, cls, text) => {
 let activeTab = null;
 let places = [];
 let hasPlacesKey = false;
+let attachedImages = [];
 
 function setStatus(message, tone = 'info') {
   const box = el('status');
@@ -179,6 +181,96 @@ async function runFetch() {
   }
 }
 
+function renderImagePreviews() {
+  const box = el('image-preview');
+  if (!box) return;
+  box.textContent = '';
+  box.hidden = attachedImages.length === 0;
+
+  attachedImages.forEach((dataUrl, index) => {
+    const thumb = node('div', 'thumb');
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = `Attached image ${index + 1}`;
+    const remove = node('button', 'thumb-remove', '×');
+    remove.type = 'button';
+    remove.title = 'Remove image';
+    remove.addEventListener('click', () => {
+      attachedImages.splice(index, 1);
+      renderImagePreviews();
+    });
+    thumb.append(img, remove);
+    box.appendChild(thumb);
+  });
+
+  el('fetch-images').disabled = attachedImages.length === 0;
+  el('add-images').disabled = attachedImages.length >= MAX_IMAGE_COUNT;
+}
+
+async function addImageFiles(fileList) {
+  const files = imageFiles(fileList);
+  if (!files.length) return;
+  const room = MAX_IMAGE_COUNT - attachedImages.length;
+  if (room <= 0) {
+    setStatus(`Up to ${MAX_IMAGE_COUNT} images per run.`, 'error');
+    return;
+  }
+  for (const file of files.slice(0, room)) {
+    try {
+      attachedImages.push(await fileToScaledDataUrl(file));
+    } catch (err) {
+      setStatus(err.message || 'Could not read one of the images.', 'error');
+    }
+  }
+  renderImagePreviews();
+}
+
+async function runFetchImages() {
+  if (!attachedImages.length) return;
+  const button = el('fetch-images');
+  button.disabled = true;
+  button.textContent = 'Reading images…';
+  setStatus('Sending images to the vision model…', 'info');
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: 'FETCH_IMAGES',
+      images: attachedImages,
+      text: '',
+    });
+
+    if (!response?.ok) {
+      if (response?.error === 'NO_LLM_KEY') {
+        setStatus('Add a model API key in settings before fetching.', 'error');
+        return;
+      }
+      throw new Error(response?.error || 'Unknown error');
+    }
+
+    const { found, added, duplicates, warnings } = response.data;
+    attachedImages = [];
+    renderImagePreviews();
+    await refresh();
+
+    if (!found) {
+      setStatus('No named restaurants found in those images. Try a clearer frame of the sign or menu.', 'info');
+    } else if (!added.length) {
+      setStatus(`Found ${found}, all already in your library.`, 'info');
+    } else {
+      const dup = duplicates ? `, ${duplicates} already saved` : '';
+      setStatus(`Added ${added.length} place${added.length === 1 ? '' : 's'}${dup}.`, 'success');
+    }
+    if (warnings?.length) {
+      setStatus(`${el('status').textContent} ${warnings[0]}`, 'error');
+    }
+  } catch (err) {
+    setStatus(err.message || 'Something went wrong.', 'error');
+  } finally {
+    button.textContent = 'Identify attached images';
+    button.disabled = attachedImages.length === 0;
+  }
+}
+
 async function saveToMaps() {
   const button = el('save-maps');
   button.disabled = true;
@@ -232,6 +324,12 @@ function exportCsv() {
 }
 
 el('fetch').addEventListener('click', runFetch);
+el('add-images').addEventListener('click', () => el('image-files').click());
+el('image-files').addEventListener('change', async (event) => {
+  await addImageFiles(event.target.files);
+  event.target.value = '';
+});
+el('fetch-images').addEventListener('click', runFetchImages);
 el('save-maps').addEventListener('click', saveToMaps);
 el('export').addEventListener('click', exportCsv);
 el('open-settings').addEventListener('click', () => chrome.runtime.openOptionsPage());

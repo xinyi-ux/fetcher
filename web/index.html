@@ -73,6 +73,17 @@
           spellcheck="false"
           placeholder="https://www.instagram.com/reel/…&#10;https://www.youtube.com/watch?v=…&#10;&#10;Instagram or YouTube blocks this page from reading them, so if a link returns nothing, paste the caption or description here instead."
         ></textarea>
+        <div class="attach-row">
+          <button id="add-images" class="attach-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z" />
+            </svg>
+            Add screenshots / photos
+          </button>
+          <input id="image-files" type="file" accept="image/*" multiple hidden />
+        </div>
+        <div id="image-preview" class="image-preview" hidden></div>
+        <p class="attach-hint">Restaurant name only shown on screen? Pause on the sign or menu, screenshot it, and add it here — you can also paste an image.</p>
         <button id="fetch" class="primary-btn">Find restaurants</button>
         <div id="status" class="status" role="status" aria-live="polite"></div>
       </section>

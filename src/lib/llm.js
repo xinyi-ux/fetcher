@@ -22,7 +22,25 @@ Rules:
 - "note": one short sentence on why it is worth visiting. Follow the output-language instruction appended below.
 - "confidence": 0 to 1, how sure you are this is a real, named, visitable establishment the video recommends.
 - Deduplicate: one entry per venue even if mentioned repeatedly.
+- Images may be video frames, storyboard contact sheets, screenshots or photos (storefront signs, menus, receipts, location stickers, burned-in captions). Read venue names and any city/cuisine evidence from text visible in the images and apply the same rules. A name only visible in a frame is just as valid as one in the caption. Contact-sheet tiles contain many small frames: inspect every cell.
 - If nothing qualifies, return {"restaurants":[]}.`;
+
+/** Maximum images sent in one request (cost/latency guard). */
+export const MAX_IMAGES = 6;
+
+const IMAGE_DATA_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
+
+/** Accepts data-URL strings or {dataUrl}/{url} objects; drops anything unusable. */
+export function normalizeImages(images) {
+  if (!Array.isArray(images)) return [];
+  return images
+    .map((img) => {
+      if (typeof img === 'string') return img;
+      return img?.dataUrl || img?.url || '';
+    })
+    .filter((url) => typeof url === 'string' && IMAGE_DATA_RE.test(url))
+    .slice(0, MAX_IMAGES);
+}
 
 /**
  * Human-readable names for every output code. Shared by directives and the
@@ -142,6 +160,25 @@ function buildUserPrompt(payload) {
   return lines.join('\n\n');
 }
 
+/**
+ * OpenAI-style user message content: a plain string for text-only payloads,
+ * or a multimodal content array when frames/screenshots are attached.
+ */
+export function buildUserContent(payload) {
+  const text = buildUserPrompt(payload);
+  const images = normalizeImages(payload?.images);
+  if (!images.length) return text;
+
+  const textPart =
+    text ||
+    'These are video frames or screenshots. Read restaurant names from signs, menus, receipts and on-screen tags.';
+  const content = [{ type: 'text', text: textPart }];
+  for (const url of images) {
+    content.push({ type: 'image_url', image_url: { url } });
+  }
+  return content;
+}
+
 /** Pulls a JSON object out of a model reply that may be wrapped in prose or fences. */
 export function parseModelJson(text) {
   if (!text) throw new Error('The model returned an empty response.');
@@ -214,11 +251,19 @@ export async function extractRestaurants(payload, settings) {
 
   // 'auto' (the default) detects the caption language locally and gives the
   // model an explicit hint; an explicit pick always overrides detection.
+  const images = normalizeImages(payload.images);
   const configuredLanguage = settings.outputLanguage || 'auto';
-  const directive =
+  const detectedCode = configuredLanguage === 'auto' ? detectLanguage(payloadText(payload)) : '';
+  let directive =
     configuredLanguage === 'auto'
-      ? autoLanguageDirective(detectLanguage(payloadText(payload)))
+      ? autoLanguageDirective(detectedCode)
       : languageDirective(configuredLanguage);
+  // With no readable text at all (screenshots only), the language must come
+  // from the lettering visible inside the images.
+  if (configuredLanguage === 'auto' && !detectedCode && images.length) {
+    directive +=
+      ' No caption or transcript text is available: infer the note language from the language of the text visible in the images.';
+  }
 
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
@@ -228,7 +273,7 @@ export async function extractRestaurants(payload, settings) {
       temperature: 0,
       messages: [
         { role: 'system', content: `${SYSTEM_PROMPT}\n\n${directive}` },
-        { role: 'user', content: buildUserPrompt(payload) },
+        { role: 'user', content: buildUserContent(payload) },
       ],
     }),
   });

@@ -17,6 +17,7 @@ import {
 } from './lib/storage.js';
 import { buildPayload, fetchLinkText, hasReadableText, parseInput } from './lib/capture.js';
 import { toKml } from './lib/export.js';
+import { MAX_IMAGE_COUNT, fileToScaledDataUrl, imageFiles } from '../src/lib/images.js';
 import { CATEGORIES, REGION_GROUPS, categoryLabel, classifyPlace, effectiveCategory, effectiveRegion, searchPlaces } from '../src/lib/search.js';
 
 const el = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ let pendingId = null;
 let searchQuery = '';
 let categoryFilter = 'all';
 let regionFilter = 'all';
+let attachedImages = [];
 
 function setStatus(message, tone = 'info') {
   const box = el('status');
@@ -374,6 +376,58 @@ async function saveSettingsForm() {
   }
 }
 
+/* Attached screenshots / photos (vision input) */
+
+function renderImagePreviews() {
+  const box = el('image-preview');
+  if (!box) return;
+  box.textContent = '';
+  box.hidden = attachedImages.length === 0;
+
+  attachedImages.forEach((dataUrl, index) => {
+    const thumb = node('div', 'thumb');
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = `Attached frame ${index + 1}`;
+    const remove = node('button', 'thumb-remove', '×');
+    remove.type = 'button';
+    remove.title = 'Remove image';
+    remove.setAttribute('aria-label', `Remove image ${index + 1}`);
+    remove.addEventListener('click', () => {
+      attachedImages.splice(index, 1);
+      renderImagePreviews();
+    });
+    thumb.append(img, remove);
+    box.appendChild(thumb);
+  });
+
+  const addBtn = el('add-images');
+  if (addBtn) addBtn.disabled = attachedImages.length >= MAX_IMAGE_COUNT;
+}
+
+async function addImageFiles(fileList) {
+  const files = imageFiles(fileList);
+  if (!files.length) return;
+  const room = MAX_IMAGE_COUNT - attachedImages.length;
+  if (room <= 0) {
+    setStatus(`Up to ${MAX_IMAGE_COUNT} images per run — remove one to add another.`, 'error');
+    return;
+  }
+  const picked = files.slice(0, room);
+  if (files.length > room) {
+    setStatus(`Only the first ${room} image${room === 1 ? '' : 's'} were added (max ${MAX_IMAGE_COUNT}).`, 'info');
+  }
+  for (const file of picked) {
+    try {
+      const dataUrl = await fileToScaledDataUrl(file);
+      attachedImages.push(dataUrl);
+    } catch (err) {
+      setStatus(err.message || 'Could not read one of the images.', 'error');
+    }
+  }
+  renderImagePreviews();
+}
+
 /* Fetch */
 
 /** Builds the model payload from a link, falling back to any pasted caption. */
@@ -405,13 +459,14 @@ async function readSource(parsed) {
 
 async function runFetch() {
   const parsed = parseInput(el('input').value);
+  const hasImages = attachedImages.length > 0;
 
-  if (parsed.kind === 'empty') {
-    setStatus('Paste a link or the caption text first.', 'error');
+  if (parsed.kind === 'empty' && !hasImages) {
+    setStatus('Paste a link, the caption text, or add a screenshot first.', 'error');
     return;
   }
-  if (parsed.kind === 'link-unsupported' && parsed.text.length < 20) {
-    setStatus('That link is not a Reel, post or YouTube video. Paste the caption text instead.', 'error');
+  if (parsed.kind === 'link-unsupported' && parsed.text.length < 20 && !hasImages) {
+    setStatus('That link is not a Reel, post or YouTube video. Paste the caption text or add a screenshot instead.', 'error');
     return;
   }
 
@@ -428,27 +483,43 @@ async function runFetch() {
   button.textContent = 'Working…';
 
   try {
-    const source =
-      parsed.kind === 'link-unsupported'
-        ? { payload: buildPayload({ userText: parsed.text }), sourceUrl: '' }
-        : await readSource(parsed);
+    let source;
+    if (parsed.kind === 'empty') {
+      // Images-only run: no link or caption text at all.
+      source = { payload: { platform: 'screenshots' }, sourceUrl: '' };
+    } else if (parsed.kind === 'link-unsupported') {
+      source = { payload: buildPayload({ userText: parsed.text }), sourceUrl: '' };
+    } else {
+      source = await readSource(parsed);
+    }
+    if (hasImages) source.payload.images = attachedImages;
 
     const autoLang = (settings.outputLanguage || 'auto') === 'auto';
     const detected = autoLang ? detectLanguage(payloadText(source.payload)) : '';
+    const imageNote = hasImages ? ` Reading ${attachedImages.length} image${attachedImages.length === 1 ? '' : 's'}…` : '';
     setStatus(
       detected
-        ? `Detected ${languageLabel(detected)} — asking the model which places are named…`
-        : 'Asking the model which places are named…'
+        ? `Detected ${languageLabel(detected)} — asking the model which places are named.${imageNote}`
+        : `Asking the model which places are named.${imageNote}`
     );
     const found = await extractRestaurants(source.payload, settings);
 
+    // The frames were consumed by a successful call; clear them so a retry
+    // does not silently send the same images twice.
+    attachedImages = [];
+    renderImagePreviews();
+
     if (!found.length) {
-      setStatus(
-        parsed.kind === 'link'
-          ? 'No named restaurants found. Instagram often hides the caption — paste the caption text above and try again.'
-          : 'No named restaurants found in that text.',
-        'info'
-      );
+      if (hasImages) {
+        setStatus('No named restaurants found in those images. Try a clearer, closer frame of the sign or menu.', 'info');
+      } else if (parsed.kind === 'link') {
+        setStatus(
+          'No named restaurants found. Instagram often hides the caption — paste the caption text above and try again.',
+          'info'
+        );
+      } else {
+        setStatus('No named restaurants found in that text.', 'info');
+      }
       return;
     }
 
@@ -545,6 +616,40 @@ el('clear').addEventListener('click', async () => {
 });
 el('input').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) runFetch();
+});
+
+/* Image picker / paste / drag-and-drop */
+
+el('add-images').addEventListener('click', () => el('image-files').click());
+el('image-files').addEventListener('change', async (event) => {
+  await addImageFiles(event.target.files);
+  event.target.value = '';
+});
+
+document.addEventListener('paste', (event) => {
+  const files = imageFiles(event.clipboardData?.files);
+  if (files.length) {
+    event.preventDefault();
+    addImageFiles(files);
+  }
+});
+
+const inputBox = el('input');
+['dragenter', 'dragover'].forEach((type) =>
+  inputBox.addEventListener(type, (event) => {
+    event.preventDefault();
+    inputBox.classList.add('drag-over');
+  })
+);
+['dragleave', 'drop'].forEach((type) =>
+  inputBox.addEventListener(type, (event) => {
+    event.preventDefault();
+    inputBox.classList.remove('drag-over');
+  })
+);
+inputBox.addEventListener('drop', (event) => {
+  const files = imageFiles(event.dataTransfer?.files);
+  if (files.length) addImageFiles(files);
 });
 
 async function init() {
