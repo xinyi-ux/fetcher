@@ -9,11 +9,12 @@ export const DEFAULTS = {
 };
 
 /**
- * Standard BCP-47-ish codes shared by both UIs. 'auto' means "match the
- * language of the caption". Labels are shown in their own language on purpose.
+ * Standard BCP-47-ish codes shared by both UIs. 'auto' means Fetcher detects
+ * the caption language itself (script + wording) and matches it. Labels are
+ * shown in their own language on purpose.
  */
 export const OUTPUT_LANGUAGES = [
-  { code: 'auto', label: 'Same language as the video' },
+  { code: 'auto', label: 'Auto-detect from the video (recommended)' },
   { code: 'en', label: 'English' },
   { code: 'zh', label: '中文' },
   { code: 'ja', label: '日本語' },

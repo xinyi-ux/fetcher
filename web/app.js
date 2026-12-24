@@ -1,6 +1,6 @@
-import { extractRestaurants } from '../src/lib/llm.js';
+import { detectLanguage, extractRestaurants, payloadText } from '../src/lib/llm.js';
 import { resolvePlace, searchUrl } from '../src/lib/places.js';
-import { DEFAULTS, OUTPUT_LANGUAGES, isLlmConfigured, requiresApiKey } from '../src/lib/settings.js';
+import { DEFAULTS, OUTPUT_LANGUAGES, isLlmConfigured, languageLabel, requiresApiKey } from '../src/lib/settings.js';
 import {
   addPlaces,
   clearPlaces,
@@ -433,7 +433,13 @@ async function runFetch() {
         ? { payload: buildPayload({ userText: parsed.text }), sourceUrl: '' }
         : await readSource(parsed);
 
-    setStatus('Asking the model which places are named…');
+    const autoLang = (settings.outputLanguage || 'auto') === 'auto';
+    const detected = autoLang ? detectLanguage(payloadText(source.payload)) : '';
+    setStatus(
+      detected
+        ? `Detected ${languageLabel(detected)} — asking the model which places are named…`
+        : 'Asking the model which places are named…'
+    );
     const found = await extractRestaurants(source.payload, settings);
 
     if (!found.length) {

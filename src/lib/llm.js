@@ -25,29 +25,108 @@ Rules:
 - If nothing qualifies, return {"restaurants":[]}.`;
 
 /**
+ * Human-readable names for every output code. Shared by directives and the
+ * UI's detected-language hint.
+ */
+export const LANGUAGE_NAMES = {
+  en: 'English',
+  zh: 'Simplified Chinese (简体中文)',
+  ja: 'Japanese (日本語)',
+  ko: 'Korean (한국어)',
+  th: 'Thai (ไทย)',
+  vi: 'Vietnamese (Tiếng Việt)',
+  id: 'Indonesian (Bahasa Indonesia)',
+  ms: 'Malay (Bahasa Melayu)',
+  fr: 'French (Français)',
+  es: 'Spanish (Español)',
+  it: 'Italian (Italiano)',
+  de: 'German (Deutsch)',
+};
+
+/**
+ * Deterministic language detection for raw source text, so "auto" does not
+ * rely on the model guessing. Unicode script ranges give exact answers for
+ * Thai / Japanese / Korean / Chinese; Latin-script languages are scored with
+ * common words. Returns an OUTPUT_LANGUAGES code or '' when uncertain. The
+ * model remains the final arbiter for mixed-language captions.
+ */
+const LATIN_STOPWORDS = {
+  vi: ['và', 'của', 'là', 'không', 'có', 'ngon', 'quán', 'nhà', 'hàng', 'ở', 'một', 'những', 'được', 'ăn', 'uống', 'rất', 'này', 'đó', 'cho', 'với', 'trong', 'phở', 'bún', 'cơm', 'ngon'],
+  fr: ['le', 'la', 'les', 'des', 'une', 'un', 'avec', 'est', 'pour', 'dans', 'qui', 'pas', 'sur', 'au', 'aux', 'ce', 'cette', 'ces', 'très', 'bon', 'bonne', 'restaurant', 'bien', 'mais', 'nous', 'vous', 'des'],
+  es: ['el', 'la', 'los', 'las', 'una', 'uno', 'unos', 'unas', 'con', 'para', 'por', 'es', 'son', 'y', 'de', 'que', 'en', 'un', 'muy', 'del', 'al', 'como', 'pero', 'más', 'restaurante', 'comida', 'rico', 'rica'],
+  id: ['yang', 'dan', 'ini', 'itu', 'untuk', 'dengan', 'ada', 'makan', 'enak', 'di', 'ke', 'dari', 'sangat', 'bisa', 'saja', 'tidak', 'warung', 'nasi', 'goreng', 'pak', 'bu'],
+  ms: ['yang', 'dan', 'ini', 'itu', 'untuk', 'dengan', 'ada', 'makan', 'sedap', 'di', 'ke', 'dari', 'sangat', 'boleh', 'tidak', 'kena', 'lah', 'kedai', 'nasi', 'lemak', 'sedap'],
+  en: ['the', 'and', 'you', 'with', 'for', 'this', 'that', 'are', 'was', 'we', 'our', 'best', 'food', 'restaurant', 'eat', 'eating', 'here', 'they', 'have', 'has', 'but', 'not', 'its', 'from', 'your', 'delicious'],
+  it: ['il', 'lo', 'la', 'i', 'gli', 'un', 'una', 'con', 'per', 'che', 'non', 'è', 'ottimo', 'ristorante', 'molto', 'buono', 'buona', 'abbiamo', 'sono', 'della', 'degli', 'qui'],
+  de: ['der', 'die', 'das', 'und', 'ist', 'ein', 'eine', 'mit', 'für', 'nicht', 'sehr', 'lecker', 'essen', 'restaurant', 'wir', 'hat', 'auch', 'auf', 'im', 'den', 'einem'],
+};
+
+export function detectLanguage(input) {
+  const text = String(input || '');
+  if (!text.trim()) return '';
+
+  // Script-based detection is unambiguous for these writing systems.
+  if (/[\u0E00-\u0E7F]/.test(text)) return 'th';
+  // Kana is decisive for Japanese even when kanji are present.
+  if (/[\u3040-\u30FF]/.test(text)) return 'ja';
+  if (/[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(text)) return 'ko';
+  if (/[\u3400-\u9FFF\uF900-\uFAFF]/.test(text)) return 'zh';
+
+  // Everything below is Latin script. Vietnamese has unique letters.
+  if (!/[A-Za-z\u00C0-\u024F]/.test(text)) return '';
+  if (/[ăđơư]/.test(text)) return 'vi';
+
+  const words = text.toLowerCase().match(/[\p{L}]+/gu) || [];
+  if (!words.length) return '';
+  const tally = new Map();
+  for (const [code, list] of Object.entries(LATIN_STOPWORDS)) {
+    let score = 0;
+    for (const word of words) if (list.includes(word)) score += 1;
+    if (score) tally.set(code, score);
+  }
+
+  let best = '';
+  let bestScore = 0;
+  // Insertion order keeps id before ms on a tie (mutually intelligible enough).
+  for (const [code, score] of tally) {
+    if (score > bestScore) {
+      best = code;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** Join every scraped text field for language detection. */
+export function payloadText(payload) {
+  const p = payload || {};
+  return [p.pageTitle, p.description, p.transcript, p.visibleText, p.altText]
+    .map((value) => String(value || ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
  * Turns the user's output-language choice into a concrete instruction.
  * @param {string} code standard language code from OUTPUT_LANGUAGES, or 'auto'
  */
 export function languageDirective(code) {
   if (!code || code === 'auto') {
-    return 'Output language: write "note" (and the "cuisine" label when natural) in the SAME language as the source caption or transcript. Keep "name" in its original script.';
+    return 'Output language: write the "note" field and, when natural, the "cuisine" label in the SAME language as the source caption or transcript. Keep "name" in its original script.';
   }
-  const names = {
-    en: 'English',
-    zh: 'Simplified Chinese (简体中文)',
-    ja: 'Japanese (日本語)',
-    ko: 'Korean (한국어)',
-    th: 'Thai (ไทย)',
-    vi: 'Vietnamese (Tiếng Việt)',
-    id: 'Indonesian (Bahasa Indonesia)',
-    ms: 'Malay (Bahasa Melayu)',
-    fr: 'French (Français)',
-    es: 'Spanish (Español)',
-    it: 'Italian (Italiano)',
-    de: 'German (Deutsch)',
-  };
-  const language = names[code] || code;
+  const language = LANGUAGE_NAMES[code] || code;
   return `Output language: write the "note" field and, when natural, the "cuisine" label in ${language}. Never translate or transliterate the "name" field — keep it exactly as in the source.`;
+}
+
+/**
+ * Auto mode with a deterministic detection hint. The base "same language as
+ * source" rule stays authoritative for mixed or ambiguous captions.
+ */
+export function autoLanguageDirective(detectedCode) {
+  const base = languageDirective('auto');
+  const name = LANGUAGE_NAMES[detectedCode];
+  if (!name) return base;
+  return `${base} The dominant language detected in the text is ${name}; prefer ${name} for the note unless the caption is clearly predominantly another language.`;
 }
 
 function buildUserPrompt(payload) {
@@ -133,6 +212,14 @@ export async function extractRestaurants(payload, settings) {
   const headers = { 'Content-Type': 'application/json' };
   if (settings.llmKey) headers.Authorization = `Bearer ${settings.llmKey}`;
 
+  // 'auto' (the default) detects the caption language locally and gives the
+  // model an explicit hint; an explicit pick always overrides detection.
+  const configuredLanguage = settings.outputLanguage || 'auto';
+  const directive =
+    configuredLanguage === 'auto'
+      ? autoLanguageDirective(detectLanguage(payloadText(payload)))
+      : languageDirective(configuredLanguage);
+
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers,
@@ -140,7 +227,7 @@ export async function extractRestaurants(payload, settings) {
       model: settings.llmModel,
       temperature: 0,
       messages: [
-        { role: 'system', content: `${SYSTEM_PROMPT}\n\n${languageDirective(settings.outputLanguage)}` },
+        { role: 'system', content: `${SYSTEM_PROMPT}\n\n${directive}` },
         { role: 'user', content: buildUserPrompt(payload) },
       ],
     }),
