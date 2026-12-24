@@ -240,6 +240,11 @@ select:focus {
   color: var(--muted);
 }
 
+.model-hint {
+  margin: -2px 0 12px;
+  line-height: 1.45;
+}
+
 .status {
   margin-top: 10px;
   font-size: 13px;

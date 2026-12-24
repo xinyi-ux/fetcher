@@ -1,4 +1,4 @@
-import { getSettings, saveSettings, DEFAULTS, OUTPUT_LANGUAGES } from './lib/settings.js';
+import { getSettings, saveSettings, DEFAULTS, OUTPUT_LANGUAGES, SUGGESTED_MODELS } from './lib/settings.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -19,6 +19,16 @@ function populateLanguages() {
     option.value = lang.code;
     option.textContent = lang.label;
     select.appendChild(option);
+  }
+}
+
+function populateModels() {
+  const list = el('model-options');
+  if (!list || list.childElementCount) return;
+  for (const id of SUGGESTED_MODELS) {
+    const option = document.createElement('option');
+    option.value = id;
+    list.appendChild(option);
   }
 }
 
@@ -50,6 +60,7 @@ async function ensureOriginPermission(baseUrl) {
 
 async function load() {
   populateLanguages();
+  populateModels();
   const settings = await getSettings();
   el('llm-base').value = settings.llmBaseUrl;
   el('llm-model').value = settings.llmModel;

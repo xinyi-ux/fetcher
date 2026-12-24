@@ -32,7 +32,18 @@
 
         <label>
           <span>Model</span>
-          <input id="llm-model" type="text" placeholder="gemini-2.5-flash" spellcheck="false" />
+          <input
+            id="llm-model"
+            type="text"
+            placeholder="gemini-3.8-flash"
+            list="model-options"
+            spellcheck="false"
+          />
+          <datalist id="model-options"></datalist>
+          <small>
+            Exact id: <strong>gemini-3.8-flash</strong> (recommended) or
+            <strong>gemini-3.5-flash-lite</strong> (cheapest, reads photos). “gemini-3.5-lite” is not a real id.
+          </small>
         </label>
 
         <label>

@@ -3,7 +3,7 @@
  * establishments, using any OpenAI-compatible chat completions endpoint.
  */
 
-import { isLlmConfigured } from './settings.js';
+import { isLlmConfigured, normalizeModelId } from './settings.js';
 
 export const SYSTEM_PROMPT = `You extract named food and drink establishments from the captions, titles and transcripts of short-form social videos, so a human can save them to a map.
 
@@ -246,6 +246,7 @@ export async function extractRestaurants(payload, settings) {
   }
 
   const base = String(settings.llmBaseUrl || '').replace(/\/+$/, '');
+  const model = normalizeModelId(settings.llmModel || '');
   const headers = { 'Content-Type': 'application/json' };
   if (settings.llmKey) headers.Authorization = `Bearer ${settings.llmKey}`;
 
@@ -269,7 +270,7 @@ export async function extractRestaurants(payload, settings) {
     method: 'POST',
     headers,
     body: JSON.stringify({
-      model: settings.llmModel,
+      model,
       temperature: 0,
       messages: [
         { role: 'system', content: `${SYSTEM_PROMPT}\n\n${directive}` },
@@ -286,6 +287,15 @@ export async function extractRestaurants(payload, settings) {
       detail = j.error?.message || j.message || detail;
     } catch (e) {
       /* keep raw text */
+    }
+    // A 404 NOT_FOUND almost always means the typed model id does not exist
+    // (or cannot do generateContent). Point at exact, current ids instead of
+    // just dumping the provider's internal error.
+    if (res.status === 404 && /not\s*found|not\s*supported|NOT_FOUND/i.test(detail)) {
+      const advice = /^gemini-/i.test(model)
+        ? 'Open Settings and enter an exact Gemini id, e.g. "gemini-3.5-flash-lite" (cheap, reads photos) or "gemini-3.8-flash" (recommended).'
+        : 'Open Settings and check the exact model id against your endpoint provider’s model list.';
+      throw new Error(`Model "${model}" was not found or cannot generate content (404). ${advice} Server: ${detail}`);
     }
     throw new Error(`Model request failed (${res.status}): ${detail}`);
   }

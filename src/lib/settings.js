@@ -1,12 +1,38 @@
 export const DEFAULTS = {
   llmBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  llmModel: 'gemini-2.5-flash',
+  llmModel: 'gemini-3.8-flash',
   llmKey: '',
   placesKey: '',
   mapsListName: '',
   maxPlacesPerVideo: 15,
   outputLanguage: 'auto',
 };
+
+/**
+ * Exact model ids offered as autocomplete hints. The field stays free-text on
+ * purpose because provider model lists change often; these only prevent
+ * typos like "gemini-3.5-lite" (which is not a real id).
+ */
+export const SUGGESTED_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash',
+];
+
+/**
+ * Repairs hand-typed Gemini ids that the API rejects with 404 NOT_FOUND.
+ * The lite tier's real id always contains "-flash-lite" (e.g.
+ * "gemini-3.5-lite" -> "gemini-3.5-flash-lite"). Also strips a pasted
+ * "models/" prefix. Non-Gemini ids are returned unchanged.
+ */
+export function normalizeModelId(model) {
+  let id = String(model || '').trim();
+  if (!id) return id;
+  id = id.replace(/^models\//i, '');
+  id = id.replace(/^(gemini-\d+(?:\.\d+)?)-lite$/i, '$1-flash-lite');
+  return id;
+}
 
 /**
  * Standard BCP-47-ish codes shared by both UIs. 'auto' means Fetcher detects
@@ -36,12 +62,18 @@ export function languageLabel(code) {
 
 export async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
-  return { ...DEFAULTS, ...(settings || {}) };
+  const merged = { ...DEFAULTS, ...(settings || {}) };
+  merged.llmModel = normalizeModelId(merged.llmModel || DEFAULTS.llmModel);
+  return merged;
 }
 
 export async function saveSettings(patch) {
   const current = await getSettings();
-  const next = { ...current, ...patch };
+  const cleanPatch = { ...patch };
+  if (typeof cleanPatch.llmModel === 'string') {
+    cleanPatch.llmModel = normalizeModelId(cleanPatch.llmModel);
+  }
+  const next = { ...current, ...cleanPatch };
   await chrome.storage.local.set({ settings: next });
   return next;
 }

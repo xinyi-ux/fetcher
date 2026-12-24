@@ -4,10 +4,10 @@
  * and re-exports the pure helpers those libs already provide.
  */
 
-import { DEFAULTS } from '../../src/lib/settings.js';
+import { DEFAULTS, normalizeModelId } from '../../src/lib/settings.js';
 import { toCsv, newPlaceId } from '../../src/lib/store.js';
 
-export { DEFAULTS, toCsv, newPlaceId };
+export { DEFAULTS, normalizeModelId, toCsv, newPlaceId };
 
 const SETTINGS_KEY = 'fetcher.settings';
 const LIBRARY_KEY = 'fetcher.library';
@@ -31,11 +31,17 @@ function write(key, value) {
 export async function getSettings() {
   const stored = read(SETTINGS_KEY, {});
   const base = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-  return { ...DEFAULTS, ...base };
+  const merged = { ...DEFAULTS, ...base };
+  merged.llmModel = normalizeModelId(merged.llmModel || DEFAULTS.llmModel);
+  return merged;
 }
 
 export async function saveSettings(patch) {
-  const next = { ...(await getSettings()), ...patch };
+  const cleanPatch = { ...patch };
+  if (typeof cleanPatch.llmModel === 'string') {
+    cleanPatch.llmModel = normalizeModelId(cleanPatch.llmModel);
+  }
+  const next = { ...(await getSettings()), ...cleanPatch };
   write(SETTINGS_KEY, next);
   return next;
 }

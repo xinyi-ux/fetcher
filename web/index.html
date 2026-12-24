@@ -37,8 +37,20 @@
         </label>
         <label class="field">
           <span>Model</span>
-          <input id="llm-model" type="text" autocomplete="off" spellcheck="false" />
+          <input
+            id="llm-model"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            list="model-options"
+            placeholder="gemini-3.8-flash"
+          />
+          <datalist id="model-options"></datalist>
         </label>
+        <p class="hint model-hint">
+          Exact model id: <strong>gemini-3.8-flash</strong> (recommended) or
+          <strong>gemini-3.5-flash-lite</strong> (cheapest, reads photos). “gemini-3.5-lite” is not a real id.
+        </p>
         <label class="field">
           <span>Base URL</span>
           <input id="llm-base" type="url" autocomplete="off" spellcheck="false" />

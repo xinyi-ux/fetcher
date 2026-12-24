@@ -1,6 +1,6 @@
 import { detectLanguage, extractRestaurants, payloadText } from '../src/lib/llm.js';
 import { resolvePlace, searchUrl } from '../src/lib/places.js';
-import { DEFAULTS, OUTPUT_LANGUAGES, isLlmConfigured, languageLabel, requiresApiKey } from '../src/lib/settings.js';
+import { DEFAULTS, OUTPUT_LANGUAGES, SUGGESTED_MODELS, isLlmConfigured, languageLabel, requiresApiKey } from '../src/lib/settings.js';
 import {
   addPlaces,
   clearPlaces,
@@ -334,6 +334,16 @@ function populateLanguageOptions() {
   }
 }
 
+function populateModelOptions() {
+  const list = el('model-options');
+  if (!list || list.childElementCount) return;
+  for (const id of SUGGESTED_MODELS) {
+    const option = document.createElement('option');
+    option.value = id;
+    list.appendChild(option);
+  }
+}
+
 async function openSettings(open = true) {
   const panel = el('settings');
   panel.classList.toggle('hidden', !open);
@@ -342,6 +352,7 @@ async function openSettings(open = true) {
 
   setSettingsStatus('');
   populateLanguageOptions();
+  populateModelOptions();
   const settings = await getSettings();
   el('llm-key').value = settings.llmKey || '';
   el('llm-model').value = settings.llmModel || '';
