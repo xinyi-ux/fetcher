@@ -16,6 +16,7 @@ import {
 } from './lib/storage.js';
 import { buildPayload, fetchLinkText, hasReadableText, parseInput } from './lib/capture.js';
 import { toKml } from './lib/export.js';
+import { searchPlaces } from '../src/lib/search.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -28,6 +29,7 @@ const node = (tag, cls, text) => {
 const EXTERNAL_PATH = 'M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z';
 let places = [];
 let pendingId = null;
+let searchQuery = '';
 
 function setStatus(message, tone = 'info') {
   const box = el('status');
@@ -61,12 +63,29 @@ function render() {
   list.textContent = '';
 
   const has = places.length > 0;
+  const query = searchQuery.trim();
+  const visible = searchPlaces(places, query);
+  const filtering = Boolean(query);
+
   el('empty').classList.toggle('hidden', has);
-  el('count').textContent = String(places.length);
+  el('no-results').classList.toggle('hidden', !(has && filtering && visible.length === 0));
+  el('count').textContent = filtering ? `${visible.length}/${places.length}` : String(places.length);
   el('export').disabled = !has;
   el('export-maps').disabled = !has;
   el('save-to-maps').disabled = !has;
   el('clear').disabled = !has;
+
+  const meta = el('search-meta');
+  if (filtering) {
+    meta.classList.remove('hidden');
+    meta.textContent = visible.length
+      ? `${visible.length} match${visible.length === 1 ? '' : 'es'} for “${query}”`
+      : '';
+  } else {
+    meta.classList.add('hidden');
+    meta.textContent = '';
+  }
+  el('search-clear').classList.toggle('hidden', !filtering);
 
   const pending = places.find((p) => p.id === pendingId) || null;
   if (!pending) pendingId = null;
@@ -74,7 +93,7 @@ function render() {
   el('pending-name').textContent = pending ? pending.name : '';
   document.body.classList.toggle('with-bar', Boolean(pending));
 
-  for (const place of places) {
+  for (const place of visible) {
     const li = node('li', 'item');
 
     const main = node('div', 'item-main');
@@ -84,7 +103,10 @@ function render() {
     main.appendChild(nameRow);
 
     const ratingText = typeof place.rating === 'number' ? `${place.rating.toFixed(1)}★` : '';
-    const metaBits = [place.cuisine, place.city || place.area, ratingText].filter(Boolean).join(' · ');
+    const typeLabel = place.mapsCategory && place.mapsCategory !== place.cuisine ? place.mapsCategory : '';
+    const metaBits = [place.cuisine, typeLabel, place.city || place.area, ratingText]
+      .filter(Boolean)
+      .join(' · ');
     main.appendChild(node('div', 'item-meta', metaBits || place.address || 'Location not confirmed'));
     if (place.note) main.appendChild(node('div', 'item-note', place.note));
 
@@ -322,6 +344,7 @@ async function runFetch() {
         country: item.country,
         address: resolved.address,
         cuisine: item.cuisine || resolved.category,
+        mapsCategory: resolved.category || '',
         dishes: item.dishes,
         note: item.note,
         confidence: item.confidence,
@@ -369,6 +392,16 @@ el('save-settings').addEventListener('click', saveSettingsForm);
 el('export').addEventListener('click', exportCsv);
 el('export-maps').addEventListener('click', exportForMaps);
 el('save-to-maps').addEventListener('click', startSaving);
+el('search-input').addEventListener('input', (event) => {
+  searchQuery = event.target.value;
+  render();
+});
+el('search-clear').addEventListener('click', () => {
+  searchQuery = '';
+  el('search-input').value = '';
+  render();
+  el('search-input').focus();
+});
 el('confirm-saved').addEventListener('click', () => {
   const place = places.find((p) => p.id === pendingId);
   if (place) confirmSaved(place);
@@ -376,6 +409,8 @@ el('confirm-saved').addEventListener('click', () => {
 el('clear').addEventListener('click', async () => {
   if (!confirm('Remove every place from Fetcher? Google Maps lists are untouched.')) return;
   places = await clearPlaces();
+  searchQuery = '';
+  el('search-input').value = '';
   render();
   setStatus('Library cleared.', 'info');
 });

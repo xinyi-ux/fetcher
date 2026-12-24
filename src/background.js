@@ -100,6 +100,7 @@ async function handleFetch(tabId, url) {
       country: item.country,
       address: resolved.address,
       cuisine: item.cuisine || resolved.category,
+      mapsCategory: resolved.category || '',
       dishes: item.dishes,
       note: item.note,
       confidence: item.confidence,
