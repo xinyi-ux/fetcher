@@ -15,6 +15,11 @@ async function writeAll(items) {
   return items;
 }
 
+/** Persists the whole library (used by one-off migrations such as category backfill). */
+export async function savePlaces(items) {
+  return writeAll(Array.isArray(items) ? items : []);
+}
+
 /** Two entries are the same venue if they share a place id, or the same name in the same city. */
 function sameVenue(a, b) {
   if (a.placeId && b.placeId) return a.placeId === b.placeId;

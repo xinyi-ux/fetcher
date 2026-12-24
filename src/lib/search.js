@@ -14,69 +14,186 @@
  * Matching is substring based so partial typing ("猪排店", "katsu") works.
  */
 
-/** Each inner array is one precise concept; every member is an alias. */
+/**
+ * Precise concepts. `id` is the stable canonical category stored on records
+ * (`place.category`); `label` is the short English name used by category chips;
+ * every `aliases` member is an equivalent word in any supported language.
+ * The final "cities" entry is search-only and excluded from CATEGORIES.
+ */
 export const SYNONYM_GROUPS = [
-  ['猪排', '炸猪排', '猪扒', 'pork cutlet', 'tonkatsu', 'katsu', 'とんかつ', 'トンカツ', 'とんカツ', 'カツ', 'かつ'],
-  ['拉面', '拉麵', 'ramen', 'ラーメン', 'らーめん'],
-  ['沾面', '蘸面', 'つけ麺', 'つけめん', 'tsukemen'],
-  ['乌冬', '烏冬', 'うどん', 'udon'],
-  ['荞麦', '蕎麦', '蕎麥', 'そば', 'soba'],
-  ['寿司', '鮨', 'sushi', 'すし', 'スシ'],
-  ['回转寿司', '回転寿司', '回転鮨', 'kaiten sushi', 'kaiten', 'conveyor belt sushi', 'conveyor-belt sushi', 'belt sushi'],
-  ['刺身', 'sashimi', 'さしみ', '刺身盛り'],
-  ['烧肉', '焼肉', '烤肉', 'yakiniku', '焼き肉', 'barbecue', 'bbq', 'バーベキュー'],
-  ['火锅', '火鍋', 'hotpot', 'hot pot'],
-  ['寿喜烧', '壽喜燒', 'すき焼き', 'すきやき', 'sukiyaki'],
-  ['涮涮锅', 'しゃぶしゃぶ', 'shabu-shabu', 'shabu'],
-  ['咖喱', '咖哩', 'curry', 'カレー'],
-  ['汤咖喱', '汤咖哩', '湯咖喱', '湯咖哩', 'スープカレー', 'soup curry'],
-  ['天妇罗', '天ぷら', 'tempura'],
-  ['饺子', '餃子', '小笼包', '小籠包', 'gyoza', 'dumpling', 'dumplings', 'xiaolongbao'],
-  ['炸鸡', '炸雞', '唐扬', '唐揚げ', 'karaage', 'fried chicken'],
-  ['烤鸡肉串', '烤雞肉串', '焼き鳥', '焼鳥', 'やきとり', 'yakitori', 'grilled chicken skewers', 'chicken skewers'],
-  ['鸡肉', '雞肉', '鸡', '雞', 'chicken', 'poultry'],
-  ['牛肉', 'beef', '牛'],
-  ['猪肉', '豬肉', 'pork'],
-  ['汉堡', '漢堡', 'burger', 'burgers', 'ハンバーガー'],
-  ['披萨', '披薩', 'pizza', 'pizzas', 'ピザ'],
-  ['咖啡', '珈琲', 'coffee', 'cafe', 'café', 'カフェ'],
-  ['喫茶店', 'きっさてん', 'kissaten'],
-  ['奶茶', '珍珠奶茶', 'bubble tea', 'boba', 'milk tea', 'タピオカ', 'tapioca'],
-  ['抹茶', 'matcha'],
-  ['甜品', '甜点', '甜點', 'dessert', 'desserts', 'sweets', 'デザート', 'スイーツ', 'cake', 'cakes', '蛋糕', 'ケーキ', 'ice cream', '冰淇淋', '雪糕', 'gelato', 'アイス'],
-  ['松饼', '鬆餅', 'pancake', 'pancakes', 'hotcake', 'hotcakes', 'パンケーキ'],
-  ['华夫', '窩夫', 'waffle', 'waffles', 'ワッフル'],
-  ['三明治', 'sandwich', 'sandwiches', 'サンドイッチ'],
-  ['沙拉', '沙律', 'salad', 'サラダ'],
-  ['面包', '麵包', 'bakery', 'bread', 'パン'],
-  ['海鲜', '海鮮', 'seafood', 'fish', '鱼', '魚', 'シーフード'],
-  ['汤', '湯', 'soup', 'soups'],
-  ['鸡蛋', '雞蛋', '蛋', 'egg', 'eggs', 'tamago', '玉子'],
-  ['米饭', '米飯', '饭', '飯', 'rice', 'rice bowl', 'donburi', '丼', '蓋飯', '盖饭', '丼飯'],
-  ['点心', '點心', '饮茶', '飲茶', 'dim sum'],
-  ['早餐', 'breakfast', 'brunch', 'lunch', '早午餐', '午餐', '午饭', '晚餐', 'dinner'],
+  { id: 'tonkatsu', label: 'Tonkatsu', aliases: ['猪排', '炸猪排', '猪扒', 'pork cutlet', 'tonkatsu', 'katsu', 'とんかつ', 'トンカツ', 'とんカツ', 'カツ', 'かつ'] },
+  { id: 'ramen', label: 'Ramen', aliases: ['拉面', '拉麵', 'ramen', 'ラーメン', 'らーめん'] },
+  { id: 'tsukemen', label: 'Tsukemen', aliases: ['沾面', '蘸面', 'つけ麺', 'つけめん', 'tsukemen'] },
+  { id: 'udon', label: 'Udon', aliases: ['乌冬', '烏冬', 'うどん', 'udon'] },
+  { id: 'soba', label: 'Soba', aliases: ['荞麦', '蕎麦', '蕎麥', 'そば', 'soba'] },
+  { id: 'sushi', label: 'Sushi', aliases: ['寿司', '鮨', 'sushi', 'すし', 'スシ'] },
+  { id: 'kaiten-sushi', label: 'Conveyor sushi', aliases: ['回转寿司', '回転寿司', '回転鮨', 'kaiten sushi', 'kaiten', 'conveyor belt sushi', 'conveyor-belt sushi', 'belt sushi'] },
+  { id: 'sashimi', label: 'Sashimi', aliases: ['刺身', 'sashimi', 'さしみ', '刺身盛り'] },
+  { id: 'yakiniku', label: 'Yakiniku', aliases: ['烧肉', '焼肉', '烤肉', 'yakiniku', '焼き肉', 'barbecue', 'bbq', 'バーベキュー'] },
+  { id: 'hotpot', label: 'Hotpot', aliases: ['火锅', '火鍋', 'hotpot', 'hot pot'] },
+  { id: 'sukiyaki', label: 'Sukiyaki', aliases: ['寿喜烧', '壽喜燒', 'すき焼き', 'すきやき', 'sukiyaki'] },
+  { id: 'shabu-shabu', label: 'Shabu-shabu', aliases: ['涮涮锅', 'しゃぶしゃぶ', 'shabu-shabu', 'shabu'] },
+  { id: 'curry', label: 'Curry', aliases: ['咖喱', '咖哩', 'curry', 'カレー'] },
+  { id: 'soup-curry', label: 'Soup curry', aliases: ['汤咖喱', '汤咖哩', '湯咖喱', '湯咖哩', 'スープカレー', 'soup curry'] },
+  { id: 'tempura', label: 'Tempura', aliases: ['天妇罗', '天ぷら', 'tempura'] },
+  { id: 'dumplings', label: 'Dumplings', aliases: ['饺子', '餃子', '小笼包', '小籠包', 'gyoza', 'dumpling', 'dumplings', 'xiaolongbao'] },
+  { id: 'karaage', label: 'Karaage', aliases: ['炸鸡', '炸雞', '唐扬', '唐揚げ', 'karaage', 'fried chicken'] },
+  { id: 'yakitori', label: 'Yakitori', aliases: ['烤鸡肉串', '烤雞肉串', '焼き鳥', '焼鳥', 'やきとり', 'yakitori', 'grilled chicken skewers', 'chicken skewers'] },
+  { id: 'chicken', label: 'Chicken', aliases: ['鸡肉', '雞肉', '鸡', '雞', 'chicken', 'poultry', 'チキン'] },
+  { id: 'beef', label: 'Beef', aliases: ['牛肉', 'beef', '牛'] },
+  { id: 'pork', label: 'Pork', aliases: ['猪肉', '豬肉', 'pork'] },
+  { id: 'burger', label: 'Burger', aliases: ['汉堡', '漢堡', 'burger', 'burgers', 'ハンバーガー'] },
+  { id: 'pizza', label: 'Pizza', aliases: ['披萨', '披薩', 'pizza', 'pizzas', 'ピザ'] },
+  { id: 'coffee', label: 'Coffee', aliases: ['咖啡', '珈琲', 'coffee', 'cafe', 'café', 'カフェ'] },
+  { id: 'kissaten', label: 'Kissaten', aliases: ['喫茶店', 'きっさてん', 'kissaten'] },
+  { id: 'bubble-tea', label: 'Bubble tea', aliases: ['奶茶', '珍珠奶茶', 'bubble tea', 'boba', 'milk tea', 'タピオカ', 'tapioca'] },
+  { id: 'matcha', label: 'Matcha', aliases: ['抹茶', 'matcha'] },
+  { id: 'dessert', label: 'Dessert', aliases: ['甜品', '甜点', '甜點', 'dessert', 'desserts', 'sweets', 'デザート', 'スイーツ', 'cake', 'cakes', '蛋糕', 'ケーキ', 'ice cream', '冰淇淋', '雪糕', 'gelato', 'アイス'] },
+  { id: 'pancake', label: 'Pancakes', aliases: ['松饼', '鬆餅', 'pancake', 'pancakes', 'hotcake', 'hotcakes', 'パンケーキ'] },
+  { id: 'waffle', label: 'Waffles', aliases: ['华夫', '窩夫', 'waffle', 'waffles', 'ワッフル'] },
+  { id: 'sandwich', label: 'Sandwich', aliases: ['三明治', 'sandwich', 'sandwiches', 'サンドイッチ'] },
+  { id: 'salad', label: 'Salad', aliases: ['沙拉', '沙律', 'salad', 'サラダ'] },
+  { id: 'bakery', label: 'Bakery', aliases: ['面包', '麵包', 'bakery', 'bread', 'パン'] },
+  { id: 'seafood', label: 'Seafood', aliases: ['海鲜', '海鮮', 'seafood', 'fish', '鱼', '魚', 'シーフード'] },
+  { id: 'soup', label: 'Soup', aliases: ['汤', '湯', 'soup', 'soups'] },
+  { id: 'egg', label: 'Egg dishes', aliases: ['鸡蛋', '雞蛋', '蛋', 'egg', 'eggs', 'tamago', '玉子'] },
+  { id: 'rice', label: 'Rice bowls', aliases: ['米饭', '米飯', '饭', '飯', 'rice', 'rice bowl', 'donburi', '丼', '蓋飯', '盖饭', '丼飯'] },
+  { id: 'dim-sum', label: 'Dim sum', aliases: ['点心', '點心', '饮茶', '飲茶', 'dim sum'] },
+  { id: 'breakfast', label: 'Breakfast', aliases: ['早餐', 'breakfast', 'brunch', 'lunch', '早午餐', '午餐', '午饭', '晚餐', 'dinner'] },
   // NOTE: no bare katakana "バー" — it is a substring of ハンバーグ (hamburg).
-  ['居酒屋', 'izakaya', '酒馆', '酒館', 'bar', 'pub'],
-  ['立饮', '立ち飲み', '立ち呑み', 'たちのみ', 'tachinomi', 'tachinomiya', 'standing bar', 'stand-up bar'],
-  ['定食', '定食屋', '食堂', 'ていしょく', 'teishoku', 'teishokuya', 'set meal', 'set meals', 'diner', 'daily set'],
-  ['怀石', '懷石', '懐石', '会席', '會席', 'かいせき', 'kaiseki', 'kaiseki ryori'],
-  ['铁板烧', '鐵板燒', '鉄板焼き', '鉄板焼', 'てっぱんやき', 'teppanyaki'],
-  ['大阪烧', '大阪燒', 'お好み焼き', 'お好み焼', 'おこのみやき', 'okonomiyaki', 'savory pancake'],
-  ['洋食', 'ようしょく', 'yoshoku', 'japanese western', 'western japanese', 'hayashi rice', 'ハヤシライス', 'hamburg steak', 'ハンバーグ', 'omurice', 'オムライス', 'omelette rice'],
+  { id: 'izakaya', label: 'Izakaya', aliases: ['居酒屋', 'izakaya', '酒馆', '酒館', 'bar', 'pub'] },
+  { id: 'tachinomi', label: 'Standing bar', aliases: ['立饮', '立ち飲み', '立ち呑み', 'たちのみ', 'tachinomi', 'tachinomiya', 'standing bar', 'stand-up bar'] },
+  { id: 'teishoku', label: 'Teishoku', aliases: ['定食', '定食屋', '食堂', 'ていしょく', 'teishoku', 'teishokuya', 'set meal', 'set meals', 'diner', 'daily set'] },
+  { id: 'kaiseki', label: 'Kaiseki', aliases: ['怀石', '懷石', '懐石', '会席', '會席', 'かいせき', 'kaiseki', 'kaiseki ryori'] },
+  { id: 'teppanyaki', label: 'Teppanyaki', aliases: ['铁板烧', '鐵板燒', '鉄板焼き', '鉄板焼', 'てっぱんやき', 'teppanyaki'] },
+  { id: 'okonomiyaki', label: 'Okonomiyaki', aliases: ['大阪烧', '大阪燒', 'お好み焼き', 'お好み焼', 'おこのみやき', 'okonomiyaki', 'savory pancake'] },
+  { id: 'yoshoku', label: 'Yoshoku', aliases: ['洋食', 'ようしょく', 'yoshoku', 'japanese western', 'western japanese', 'hayashi rice', 'ハヤシライス', 'hamburg steak', 'ハンバーグ', 'omurice', 'オムライス', 'omelette rice'] },
   // Common food-travel cities, so an English query finds a record stored in
-  // Chinese/Japanese characters.
-  ['tokyo', '东京', '東京', 'とうきょう'],
-  ['osaka', '大阪', 'おおさか'],
-  ['kyoto', '京都', 'きょうと'],
-  ['singapore', '新加坡', 'シンガポール'],
-  ['hong kong', 'hongkong', '香港', 'ホンコン'],
-  ['taipei', '台北', '臺北', 'タイペイ'],
-  ['seoul', '首尔', '首爾', 'ソウル'],
-  ['bangkok', '曼谷', 'バンコク'],
-  ['kuala lumpur', 'kl', '吉隆坡', 'クアラルンプール'],
-  ['shanghai', '上海', 'シャンハイ'],
-  ['beijing', '北京', 'ペキン'],
+  // Chinese/Japanese characters. Search-only: not venue categories. Each city
+  // is its own group so an exact city query cannot leak another city's aliases.
+  { id: 'city-tokyo', label: 'Tokyo', cities: true, aliases: ['tokyo', '东京', '東京', 'とうきょう'] },
+  { id: 'city-osaka', label: 'Osaka', cities: true, aliases: ['osaka', '大阪', 'おおさか'] },
+  { id: 'city-kyoto', label: 'Kyoto', cities: true, aliases: ['kyoto', '京都', 'きょうと'] },
+  { id: 'city-sapporo', label: 'Sapporo', cities: true, aliases: ['sapporo', '札幌', 'さっぽろ', 'hokkaido', '北海道', 'ほっかいどう'] },
+  { id: 'city-fukuoka', label: 'Fukuoka', cities: true, aliases: ['fukuoka', '福岡', '福冈', 'ふくおか', '博多', 'はかた', 'hakata'] },
+  { id: 'city-nagoya', label: 'Nagoya', cities: true, aliases: ['nagoya', '名古屋', 'なごや'] },
+  { id: 'city-yokohama', label: 'Yokohama', cities: true, aliases: ['yokohama', '横浜', '横滨', 'よこはま'] },
+  { id: 'city-singapore', label: 'Singapore', cities: true, aliases: ['singapore', '新加坡', 'シンガポール'] },
+  { id: 'city-hongkong', label: 'Hong Kong', cities: true, aliases: ['hong kong', 'hongkong', '香港', 'ホンコン'] },
+  { id: 'city-taipei', label: 'Taipei', cities: true, aliases: ['taipei', '台北', '臺北', 'タイペイ'] },
+  { id: 'city-seoul', label: 'Seoul', cities: true, aliases: ['seoul', '首尔', '首爾', '서울', 'ソウル'] },
+  { id: 'city-busan', label: 'Busan', cities: true, aliases: ['busan', '釜山', '부산', 'プサン'] },
+  { id: 'city-bangkok', label: 'Bangkok', cities: true, aliases: ['bangkok', '曼谷', 'バンコク'] },
+  { id: 'city-kl', label: 'Kuala Lumpur', cities: true, aliases: ['kuala lumpur', 'kl', '吉隆坡', 'クアラルンプール'] },
+  { id: 'city-shanghai', label: 'Shanghai', cities: true, aliases: ['shanghai', '上海', 'シャンハイ'] },
+  { id: 'city-beijing', label: 'Beijing', cities: true, aliases: ['beijing', '北京', 'ペキン'] },
+  // Country-level fallbacks for records that only carry a country (or where the
+  // city is an unmapped ward). Kept after every city group so a known city
+  // always wins over its country. Also geo-only (`cities: true`).
+  { id: 'country-japan', label: 'Japan', cities: true, aliases: ['japan', '日本', 'にほん', 'にっぽん'] },
+  { id: 'country-taiwan', label: 'Taiwan', cities: true, aliases: ['taiwan', '台湾', '臺灣', 'タイワン'] },
+  { id: 'country-korea', label: 'South Korea', cities: true, aliases: ['south korea', 'korea', '韩国', '韓國', 'かんこく'] },
+  { id: 'country-thailand', label: 'Thailand', cities: true, aliases: ['thailand', '泰国', '泰國', 'タイ'] },
+  { id: 'country-vietnam', label: 'Vietnam', cities: true, aliases: ['vietnam', '越南', 'ベトナム'] },
+  { id: 'country-malaysia', label: 'Malaysia', cities: true, aliases: ['malaysia', '马来西亚', 'マレーシア'] },
+  { id: 'country-indonesia', label: 'Indonesia', cities: true, aliases: ['indonesia', 'indonesian', '印度尼西亚', '印尼', 'インドネシア'] },
+  { id: 'country-china', label: 'China', cities: true, aliases: ['china', '中国', '中國', 'ちゅうごく'] },
+  { id: 'country-usa', label: 'United States', cities: true, aliases: ['usa', 'u.s.a', 'united states', 'america', '美国', '美國', 'アメリカ'] },
 ];
+
+/** Food concepts only (excludes the city search group). */
+export const CATEGORIES = SYNONYM_GROUPS.filter((group) => !group.cities);
+
+const CATEGORY_BY_ID = new Map(CATEGORIES.map((group) => [group.id, group]));
+
+export function categoryLabel(id) {
+  return CATEGORY_BY_ID.get(id)?.label || '';
+}
+
+/**
+ * Deterministic classification of one extracted venue. The longest matching
+ * alias wins, so "スープカレー" classifies as soup-curry rather than the generic
+ * curry (whose カレー is a shorter substring), and "回転寿司" as kaiten-sushi
+ * rather than sushi. Returns the primary id plus every matched concept.
+ */
+export function classifyPlace(place) {
+  const text = placeHaystack(place);
+  const all = [];
+  let primary = '';
+  let bestLength = 0;
+
+  for (const group of CATEGORIES) {
+    let longest = 0;
+    for (const raw of group.aliases) {
+      const alias = normalize(raw);
+      if (alias && aliasInText(alias, text) && alias.length > longest) longest = alias.length;
+    }
+    if (longest > 0) {
+      all.push(group.id);
+      if (longest > bestLength) {
+        bestLength = longest;
+        primary = group.id;
+      }
+    }
+  }
+
+  return { primary, all };
+}
+
+/** Stored category wins; records written before classification fall back live. */
+export function effectiveCategory(place) {
+  if (place && typeof place.category === 'string' && place.category) return place.category;
+  return classifyPlace(place).primary;
+}
+
+/** Geo groups (cities + countries), in display/priority order. */
+export const REGION_GROUPS = SYNONYM_GROUPS.filter((group) => group.cities);
+
+const REGION_BY_ID = new Map(REGION_GROUPS.map((group) => [group.id, group]));
+
+export function regionLabel(id) {
+  return REGION_BY_ID.get(id)?.label || '';
+}
+
+/**
+ * Canonical region of one venue for region chips. Only the structured geo
+ * fields are inspected (never the name/note) so a restaurant whose name
+ * mentions another city cannot be misfiled. Known cities/countries map to a
+ * stable id; unknown places fall back to their raw city/area/country text.
+ * Returns { id, label } — id is '' when no geo information exists.
+ */
+export function classifyRegion(place) {
+  const p = place || {};
+  const geoText = normalize([p.city, p.area, p.country].filter(Boolean).join(' '));
+  if (geoText) {
+    for (const group of REGION_GROUPS) {
+      const hit = group.aliases.some((raw) => {
+        const alias = normalize(raw);
+        return Boolean(alias) && aliasInText(alias, geoText);
+      });
+      if (hit) return { id: group.id, label: group.label };
+    }
+  }
+  const raw = String(p.city || p.area || p.country || '').trim();
+  return raw ? { id: `raw:${normalize(raw)}`, label: raw } : { id: '', label: '' };
+}
+
+/** Regions are always derived live from geo fields; small libraries make that cheap. */
+export function effectiveRegion(place) {
+  return classifyRegion(place);
+}
+
+/**
+ * Substring test with token boundaries for pure-latin aliases so "bar" does
+ * not match inside unrelated latin words. CJK / mixed aliases keep plain
+ * substring semantics (カツ inside とんかつ must still match).
+ */
+function aliasInText(alias, text) {
+  if (!text.includes(alias)) return false;
+  if (!/^[\x00-\x7f]+$/.test(alias)) return true;
+  const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${escaped}(?![a-z0-9])`).test(text);
+}
 
 /**
  * Generic umbrella words. `terms` activate the broad match; `aliases` are the
@@ -86,33 +203,33 @@ export const UMBRELLA_GROUPS = [
   {
     terms: ['noodle', 'noodles', 'noodle soup', '面', '面条', '麵條', '麺'],
     aliases: SYNONYM_GROUPS.filter((g) =>
-      ['ramen', 'tsukemen', 'udon', 'soba'].some((id) => g.includes(id))
-    ).flat(),
+      ['ramen', 'tsukemen', 'udon', 'soba'].some((id) => g.aliases.includes(id))
+    ).flatMap((g) => g.aliases),
   },
   {
     terms: ['sushi'],
-    aliases: SYNONYM_GROUPS.filter((g) => g.includes('sushi') || g.includes('kaiten')).flat(),
+    aliases: SYNONYM_GROUPS.filter((g) => g.aliases.includes('sushi') || g.aliases.includes('kaiten')).flatMap((g) => g.aliases),
   },
   {
     terms: ['hotpot', 'hot pot', '火锅', '火鍋'],
     aliases: SYNONYM_GROUPS.filter((g) =>
-      ['hotpot', 'sukiyaki', 'shabu'].some((id) => g.includes(id))
-    ).flat(),
+      ['hotpot', 'sukiyaki', 'shabu'].some((id) => g.aliases.includes(id))
+    ).flatMap((g) => g.aliases),
   },
   {
-    terms: ['chicken', '鸡肉', '雞肉', '鸡', '雞'],
+    terms: ['chicken', '鸡肉', '雞肉', '鸡', '雞', 'チキン'],
     aliases: SYNONYM_GROUPS.filter((g) =>
-      ['chicken', 'yakitori', 'fried chicken'].some((id) => g.includes(id))
-    ).flat(),
+      ['chicken', 'yakitori', 'fried chicken'].some((id) => g.aliases.includes(id))
+    ).flatMap((g) => g.aliases),
   },
   {
     // Generic ingredient spans its specific preparations: "pork" finds tonkatsu.
     terms: ['pork', '猪肉', '豬肉', '豚肉'],
-    aliases: SYNONYM_GROUPS.filter((g) => g.includes('pork') || g.includes('tonkatsu')).flat(),
+    aliases: SYNONYM_GROUPS.filter((g) => g.aliases.includes('pork') || g.aliases.includes('tonkatsu')).flatMap((g) => g.aliases),
   },
   {
     terms: ['coffee', 'cafe', 'café', '咖啡', '珈琲'],
-    aliases: SYNONYM_GROUPS.filter((g) => g.includes('coffee') || g.includes('kissaten')).flat(),
+    aliases: SYNONYM_GROUPS.filter((g) => g.aliases.includes('coffee') || g.aliases.includes('kissaten')).flatMap((g) => g.aliases),
   },
 ];
 
@@ -173,7 +290,7 @@ function segmentMatches(segment, haystack) {
   if (haystack.includes(seg)) return true;
 
   for (const group of SYNONYM_GROUPS) {
-    const aliases = group.map(normalize).filter(Boolean);
+    const aliases = group.aliases.map(normalize).filter(Boolean);
     if (namesConcept(seg, aliases) && aliases.some((alias) => haystack.includes(alias))) return true;
   }
 
@@ -214,7 +331,7 @@ function exactPhraseMatch(q, haystack) {
   let exact = false;
 
   for (const group of SYNONYM_GROUPS) {
-    const norm = group.map(normalize);
+    const norm = group.aliases.map(normalize);
     if (norm.includes(q)) {
       exact = true;
       norm.forEach((a) => aliases.add(a));

@@ -10,13 +10,14 @@ import {
   markSavedToMaps,
   newPlaceId,
   removePlace,
+  savePlaces,
   saveSettings,
   setPendingId,
   toCsv,
 } from './lib/storage.js';
 import { buildPayload, fetchLinkText, hasReadableText, parseInput } from './lib/capture.js';
 import { toKml } from './lib/export.js';
-import { searchPlaces } from '../src/lib/search.js';
+import { CATEGORIES, REGION_GROUPS, categoryLabel, classifyPlace, effectiveCategory, effectiveRegion, searchPlaces } from '../src/lib/search.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -30,6 +31,8 @@ const EXTERNAL_PATH = 'M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v
 let places = [];
 let pendingId = null;
 let searchQuery = '';
+let categoryFilter = 'all';
+let regionFilter = 'all';
 
 function setStatus(message, tone = 'info') {
   const box = el('status');
@@ -58,14 +61,106 @@ function iconLink(href, title, pathData) {
   return a;
 }
 
+function renderCategoryChips(counts) {
+  const box = el('category-chips');
+  if (!box) return;
+  box.textContent = '';
+  el('category-filter')?.classList.toggle('hidden', places.length === 0);
+
+  const makeChip = (id, label, count) => {
+    const chip = node('button', `chip${categoryFilter === id ? ' active' : ''}`, `${label} ${count}`);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(categoryFilter === id));
+    chip.addEventListener('click', () => {
+      categoryFilter = categoryFilter === id ? 'all' : id;
+      render();
+    });
+    box.appendChild(chip);
+  };
+
+  makeChip('all', 'All', places.length);
+  for (const category of CATEGORIES) {
+    const count = counts.get(category.id);
+    if (count) makeChip(category.id, category.label, count);
+  }
+}
+
+// Regions that cannot be resolved to a known city/country get this chip id.
+const UNKNOWN_REGION = 'unknown';
+
+function regionOf(place) {
+  const region = effectiveRegion(place);
+  return { id: region.id || UNKNOWN_REGION, label: region.label || 'Unknown' };
+}
+
+function renderRegionChips(counts) {
+  const box = el('region-chips');
+  if (!box) return;
+  box.textContent = '';
+  el('region-filter')?.classList.toggle('hidden', places.length === 0);
+
+  const makeChip = (id, label, count) => {
+    const chip = node('button', `chip${regionFilter === id ? ' active' : ''}`, `${label} ${count}`);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(regionFilter === id));
+    chip.addEventListener('click', () => {
+      regionFilter = regionFilter === id ? 'all' : id;
+      render();
+    });
+    box.appendChild(chip);
+  };
+
+  makeChip('all', 'All regions', places.length);
+  // Known cities/countries keep the canonical group order; raw regions follow.
+  for (const group of REGION_GROUPS) {
+    const entry = counts.get(group.id);
+    if (entry) makeChip(group.id, entry.label, entry.count);
+  }
+  const rawIds = [...counts.keys()]
+    .filter((id) => id.startsWith('raw:'))
+    .sort((a, b) => counts.get(a).label.localeCompare(counts.get(b).label));
+  for (const id of rawIds) {
+    const entry = counts.get(id);
+    makeChip(id, entry.label, entry.count);
+  }
+  if (counts.has(UNKNOWN_REGION)) {
+    makeChip(UNKNOWN_REGION, counts.get(UNKNOWN_REGION).label, counts.get(UNKNOWN_REGION).count);
+  }
+}
+
 function render() {
   const list = el('list');
   list.textContent = '';
 
   const has = places.length > 0;
   const query = searchQuery.trim();
-  const visible = searchPlaces(places, query);
-  const filtering = Boolean(query);
+  let visible = searchPlaces(places, query);
+
+  // Category + region chips are AND filters on top of the text search.
+  const categoryCounts = new Map();
+  const regionCounts = new Map();
+  for (const place of places) {
+    const id = effectiveCategory(place);
+    if (id) categoryCounts.set(id, (categoryCounts.get(id) || 0) + 1);
+    const region = regionOf(place);
+    const entry = regionCounts.get(region.id) || { label: region.label, count: 0 };
+    entry.count += 1;
+    regionCounts.set(region.id, entry);
+  }
+  if (categoryFilter !== 'all' && !categoryCounts.has(categoryFilter)) categoryFilter = 'all';
+  if (categoryFilter !== 'all') {
+    visible = visible.filter((place) => effectiveCategory(place) === categoryFilter);
+  }
+  if (regionFilter !== 'all' && !regionCounts.has(regionFilter)) regionFilter = 'all';
+  if (regionFilter !== 'all') {
+    visible = visible.filter((place) => regionOf(place).id === regionFilter);
+  }
+
+  renderCategoryChips(categoryCounts);
+  renderRegionChips(regionCounts);
+
+  const filtering = Boolean(query) || categoryFilter !== 'all' || regionFilter !== 'all';
+  const searching = Boolean(query);
 
   el('empty').classList.toggle('hidden', has);
   el('no-results').classList.toggle('hidden', !(has && filtering && visible.length === 0));
@@ -76,16 +171,22 @@ function render() {
   el('clear').disabled = !has;
 
   const meta = el('search-meta');
-  if (filtering) {
+  if (searching) {
     meta.classList.remove('hidden');
     meta.textContent = visible.length
       ? `${visible.length} match${visible.length === 1 ? '' : 'es'} for “${query}”`
       : '';
+  } else if (categoryFilter !== 'all' || regionFilter !== 'all') {
+    const parts = [];
+    if (regionFilter !== 'all') parts.push(regionCounts.get(regionFilter)?.label || 'Region');
+    if (categoryFilter !== 'all') parts.push(categoryLabel(categoryFilter));
+    meta.classList.remove('hidden');
+    meta.textContent = `${visible.length} in ${parts.join(' · ')}`;
   } else {
     meta.classList.add('hidden');
     meta.textContent = '';
   }
-  el('search-clear').classList.toggle('hidden', !filtering);
+  el('search-clear').classList.toggle('hidden', !searching);
 
   const pending = places.find((p) => p.id === pendingId) || null;
   if (!pending) pendingId = null;
@@ -107,7 +208,11 @@ function render() {
     const metaBits = [place.cuisine, typeLabel, place.city || place.area, ratingText]
       .filter(Boolean)
       .join(' · ');
-    main.appendChild(node('div', 'item-meta', metaBits || place.address || 'Location not confirmed'));
+    const metaLine = node('div', 'item-meta');
+    const catId = effectiveCategory(place);
+    if (catId) metaLine.appendChild(node('span', 'cat-tag', categoryLabel(catId)));
+    metaLine.appendChild(document.createTextNode(metaBits || place.address || 'Location not confirmed'));
+    main.appendChild(metaLine);
     if (place.note) main.appendChild(node('div', 'item-note', place.note));
 
     const actions = node('div', 'item-actions');
@@ -130,6 +235,18 @@ function render() {
 
 async function refresh() {
   places = await listPlaces();
+  // One-time backfill: libraries created before canonical categories existed.
+  let migrated = false;
+  for (const place of places) {
+    if (!place.category) {
+      const { primary } = classifyPlace(place);
+      if (primary) {
+        place.category = primary;
+        migrated = true;
+      }
+    }
+  }
+  if (migrated) await savePlaces(places);
   render();
 }
 
@@ -336,7 +453,7 @@ async function runFetch() {
       setStatus(`Matching place ${i + 1} of ${found.length}…`);
       const { resolved, warning } = await resolvePlace(item, settings);
       if (warning) warnings.push(`${item.name}: ${warning}`);
-      records.push({
+      const record = {
         id: newPlaceId(),
         name: item.name,
         city: item.city,
@@ -361,7 +478,11 @@ async function runFetch() {
           platform: source.payload.platform,
           title: source.payload.pageTitle,
         },
-      });
+      };
+      // Deterministic canonical category from the video text + Maps category,
+      // so every venue is grouped even when the model's cuisine label varies.
+      record.category = classifyPlace(record).primary;
+      records.push(record);
     }
 
     const { added, duplicates } = await addPlaces(records);
@@ -410,6 +531,8 @@ el('clear').addEventListener('click', async () => {
   if (!confirm('Remove every place from Fetcher? Google Maps lists are untouched.')) return;
   places = await clearPlaces();
   searchQuery = '';
+  categoryFilter = 'all';
+  regionFilter = 'all';
   el('search-input').value = '';
   render();
   setStatus('Library cleared.', 'info');

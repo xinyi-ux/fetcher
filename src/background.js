@@ -3,6 +3,7 @@ import { extractRestaurants } from './lib/llm.js';
 import { resolvePlace, searchUrl } from './lib/places.js';
 import { addPlaces, listPlaces, markSavedToMaps, newPlaceId } from './lib/store.js';
 import { detectPlatform } from './lib/platform.js';
+import { classifyPlace } from './lib/search.js';
 import { scrapePageInPage, scrapeYouTubeInPage } from './lib/page-scrape.js';
 
 const MAX_BATCH = 15;
@@ -92,7 +93,7 @@ async function handleFetch(tabId, url) {
   for (const item of extracted) {
     const { resolved, warning } = await resolvePlace(item, settings);
     if (warning) warnings.push(`${item.name}: ${warning}`);
-    records.push({
+    const record = {
       id: newPlaceId(),
       name: item.name,
       city: item.city,
@@ -117,7 +118,9 @@ async function handleFetch(tabId, url) {
         platform: platform.id,
         title: payload.pageTitle,
       },
-    });
+    };
+    record.category = classifyPlace(record).primary;
+    records.push(record);
   }
 
   const { added, duplicates } = await addPlaces(records);

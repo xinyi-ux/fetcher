@@ -1,6 +1,7 @@
 import { detectPlatform } from './lib/platform.js';
-import { listPlaces, removePlace, clearPlaces, toCsv } from './lib/store.js';
+import { listPlaces, removePlace, clearPlaces, savePlaces, toCsv } from './lib/store.js';
 import { getSettings, isLlmConfigured } from './lib/settings.js';
+import { categoryLabel, classifyPlace, effectiveCategory } from './lib/search.js';
 
 const el = (id) => document.getElementById(id);
 const node = (tag, cls, text) => {
@@ -63,7 +64,10 @@ function render() {
     const metaBits = [place.cuisine, place.city || place.area, ratingText]
       .filter(Boolean)
       .join(' · ');
-    const meta = node('div', 'item-meta', metaBits || place.address || 'Location not confirmed');
+    const meta = node('div', 'item-meta');
+    const catId = effectiveCategory(place);
+    if (catId) meta.appendChild(node('span', 'cat-tag', categoryLabel(catId)));
+    meta.appendChild(document.createTextNode(metaBits || place.address || 'Location not confirmed'));
 
     main.append(nameRow, meta);
     if (place.note) main.appendChild(node('div', 'item-note', place.note));
@@ -88,6 +92,18 @@ function render() {
 
 async function refresh() {
   places = await listPlaces();
+  // Backfill canonical categories for records saved before this feature.
+  let migrated = false;
+  for (const place of places) {
+    if (!place.category) {
+      const { primary } = classifyPlace(place);
+      if (primary) {
+        place.category = primary;
+        migrated = true;
+      }
+    }
+  }
+  if (migrated) await savePlaces(places);
   render();
 }
 
