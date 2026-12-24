@@ -29,6 +29,7 @@ export const SYNONYM_GROUPS = [
   ['寿喜烧', '壽喜燒', 'すき焼き', 'すきやき', 'sukiyaki'],
   ['涮涮锅', 'しゃぶしゃぶ', 'shabu-shabu', 'shabu'],
   ['咖喱', '咖哩', 'curry', 'カレー'],
+  ['汤咖喱', '汤咖哩', '湯咖喱', '湯咖哩', 'スープカレー', 'soup curry'],
   ['天妇罗', '天ぷら', 'tempura'],
   ['饺子', '餃子', '小笼包', '小籠包', 'gyoza', 'dumpling', 'dumplings', 'xiaolongbao'],
   ['炸鸡', '炸雞', '唐扬', '唐揚げ', 'karaage', 'fried chicken'],
@@ -103,6 +104,11 @@ export const UMBRELLA_GROUPS = [
     aliases: SYNONYM_GROUPS.filter((g) =>
       ['chicken', 'yakitori', 'fried chicken'].some((id) => g.includes(id))
     ).flat(),
+  },
+  {
+    // Generic ingredient spans its specific preparations: "pork" finds tonkatsu.
+    terms: ['pork', '猪肉', '豬肉', '豚肉'],
+    aliases: SYNONYM_GROUPS.filter((g) => g.includes('pork') || g.includes('tonkatsu')).flat(),
   },
   {
     terms: ['coffee', 'cafe', 'café', '咖啡', '珈琲'],
@@ -196,6 +202,37 @@ function segmentMatches(segment, haystack) {
 }
 
 /**
+ * Exact-phrase fast path. When the whole query is itself a known alias (e.g.
+ * "スープカレー", "soup curry", "rice bowl"), match only the concepts that own
+ * that alias, so a specific term does not drag in a generic sibling
+ * (searching スープカレー should not return plain カレー shops). Generic words
+ * like "curry" still cover subtypes because the record side contains the
+ * shared alias "カレー". Returns null when the query is not an exact alias.
+ */
+function exactPhraseMatch(q, haystack) {
+  const aliases = new Set();
+  let exact = false;
+
+  for (const group of SYNONYM_GROUPS) {
+    const norm = group.map(normalize);
+    if (norm.includes(q)) {
+      exact = true;
+      norm.forEach((a) => aliases.add(a));
+    }
+  }
+  for (const umbrella of UMBRELLA_GROUPS) {
+    const terms = umbrella.terms.map(normalize);
+    if (terms.includes(q)) {
+      exact = true;
+      umbrella.aliases.map(normalize).forEach((a) => aliases.add(a));
+    }
+  }
+
+  if (!exact) return null;
+  return [...aliases].some((alias) => alias && haystack.includes(alias));
+}
+
+/**
  * Filters places by a free-text query. Whitespace / comma separated segments
  * are AND-ed so "tokyo ramen" narrows correctly; a single CJK segment such as
  * "猪排店" is expanded through the synonym groups.
@@ -207,6 +244,8 @@ export function searchPlaces(places, query) {
   const segments = q.split(/[\s,，、;；]+/).filter(Boolean);
   return (Array.isArray(places) ? places : []).filter((place) => {
     const haystack = placeHaystack(place);
+    const exact = exactPhraseMatch(q, haystack);
+    if (exact !== null) return exact;
     return segments.every((segment) => segmentMatches(segment, haystack));
   });
 }
