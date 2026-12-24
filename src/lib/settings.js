@@ -5,7 +5,33 @@ export const DEFAULTS = {
   placesKey: '',
   mapsListName: '',
   maxPlacesPerVideo: 15,
+  outputLanguage: 'auto',
 };
+
+/**
+ * Standard BCP-47-ish codes shared by both UIs. 'auto' means "match the
+ * language of the caption". Labels are shown in their own language on purpose.
+ */
+export const OUTPUT_LANGUAGES = [
+  { code: 'auto', label: 'Same language as the video' },
+  { code: 'en', label: 'English' },
+  { code: 'zh', label: '中文' },
+  { code: 'ja', label: '日本語' },
+  { code: 'ko', label: '한국어' },
+  { code: 'th', label: 'ไทย' },
+  { code: 'vi', label: 'Tiếng Việt' },
+  { code: 'id', label: 'Bahasa Indonesia' },
+  { code: 'ms', label: 'Bahasa Melayu' },
+  { code: 'fr', label: 'Français' },
+  { code: 'es', label: 'Español' },
+  { code: 'it', label: 'Italiano' },
+  { code: 'de', label: 'Deutsch' },
+];
+
+export function languageLabel(code) {
+  const hit = OUTPUT_LANGUAGES.find((l) => l.code === code);
+  return hit ? hit.label : OUTPUT_LANGUAGES[0].label;
+}
 
 export async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');

@@ -7,6 +7,8 @@ import { isLlmConfigured } from './settings.js';
 
 export const SYSTEM_PROMPT = `You extract named food and drink establishments from the captions, titles and transcripts of short-form social videos, so a human can save them to a map.
 
+The source text may be written in ANY language (English, Chinese, Japanese, Korean, Thai, Vietnamese, Indonesian, Malay, French, Spanish, etc.) or mix languages. Understand it fully in its original language and extract venues the same way regardless of language.
+
 Return ONLY valid JSON, no markdown fences, no commentary:
 {"restaurants":[{"name":"","city":"","area":"","country":"","cuisine":"","dishes":[""],"note":"","confidence":0.0}]}
 
@@ -17,10 +19,36 @@ Rules:
 - "city" / "area" / "country": infer only from evidence in the text (hashtags, location tags, spoken context, currency, language). Use "" when unknown. Never guess a city you cannot support.
 - "cuisine": short label, e.g. "ramen", "omakase", "kopitiam", "bakery". Empty if unclear.
 - "dishes": specific dishes or items the video praises. Empty array if none.
-- "note": one short sentence on why it is worth visiting, in English. Empty if nothing to say.
+- "note": one short sentence on why it is worth visiting. Follow the output-language instruction appended below.
 - "confidence": 0 to 1, how sure you are this is a real, named, visitable establishment the video recommends.
 - Deduplicate: one entry per venue even if mentioned repeatedly.
 - If nothing qualifies, return {"restaurants":[]}.`;
+
+/**
+ * Turns the user's output-language choice into a concrete instruction.
+ * @param {string} code standard language code from OUTPUT_LANGUAGES, or 'auto'
+ */
+export function languageDirective(code) {
+  if (!code || code === 'auto') {
+    return 'Output language: write "note" (and the "cuisine" label when natural) in the SAME language as the source caption or transcript. Keep "name" in its original script.';
+  }
+  const names = {
+    en: 'English',
+    zh: 'Simplified Chinese (简体中文)',
+    ja: 'Japanese (日本語)',
+    ko: 'Korean (한국어)',
+    th: 'Thai (ไทย)',
+    vi: 'Vietnamese (Tiếng Việt)',
+    id: 'Indonesian (Bahasa Indonesia)',
+    ms: 'Malay (Bahasa Melayu)',
+    fr: 'French (Français)',
+    es: 'Spanish (Español)',
+    it: 'Italian (Italiano)',
+    de: 'German (Deutsch)',
+  };
+  const language = names[code] || code;
+  return `Output language: write the "note" field and, when natural, the "cuisine" label in ${language}. Never translate or transliterate the "name" field — keep it exactly as in the source.`;
+}
 
 function buildUserPrompt(payload) {
   const { platform, pageTitle, description, transcript, visibleText, altText } = payload;
@@ -112,7 +140,7 @@ export async function extractRestaurants(payload, settings) {
       model: settings.llmModel,
       temperature: 0,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: `${SYSTEM_PROMPT}\n\n${languageDirective(settings.outputLanguage)}` },
         { role: 'user', content: buildUserPrompt(payload) },
       ],
     }),

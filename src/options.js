@@ -1,4 +1,4 @@
-import { getSettings, saveSettings, DEFAULTS } from './lib/settings.js';
+import { getSettings, saveSettings, DEFAULTS, OUTPUT_LANGUAGES } from './lib/settings.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -6,10 +6,21 @@ const fields = {
   'llm-base': 'llmBaseUrl',
   'llm-model': 'llmModel',
   'llm-key': 'llmKey',
+  'output-language': 'outputLanguage',
   'places-key': 'placesKey',
   'list-name': 'mapsListName',
   'max-places': 'maxPlacesPerVideo',
 };
+
+function populateLanguages() {
+  const select = el('output-language');
+  for (const lang of OUTPUT_LANGUAGES) {
+    const option = document.createElement('option');
+    option.value = lang.code;
+    option.textContent = lang.label;
+    select.appendChild(option);
+  }
+}
 
 function setStatus(message, tone = '') {
   const box = el('status');
@@ -38,10 +49,12 @@ async function ensureOriginPermission(baseUrl) {
 }
 
 async function load() {
+  populateLanguages();
   const settings = await getSettings();
   el('llm-base').value = settings.llmBaseUrl;
   el('llm-model').value = settings.llmModel;
   el('llm-key').value = settings.llmKey;
+  el('output-language').value = settings.outputLanguage || DEFAULTS.outputLanguage;
   el('places-key').value = settings.placesKey;
   el('list-name').value = settings.mapsListName;
   el('max-places').value = settings.maxPlacesPerVideo;

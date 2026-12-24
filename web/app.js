@@ -1,6 +1,6 @@
 import { extractRestaurants } from '../src/lib/llm.js';
 import { resolvePlace, searchUrl } from '../src/lib/places.js';
-import { DEFAULTS, isLlmConfigured, requiresApiKey } from '../src/lib/settings.js';
+import { DEFAULTS, OUTPUT_LANGUAGES, isLlmConfigured, requiresApiKey } from '../src/lib/settings.js';
 import {
   addPlaces,
   clearPlaces,
@@ -182,6 +182,17 @@ async function confirmSaved(place) {
 
 /* Settings */
 
+function populateLanguageOptions() {
+  const select = el('output-language');
+  if (select.options.length) return;
+  for (const lang of OUTPUT_LANGUAGES) {
+    const option = document.createElement('option');
+    option.value = lang.code;
+    option.textContent = lang.label;
+    select.appendChild(option);
+  }
+}
+
 async function openSettings(open = true) {
   const panel = el('settings');
   panel.classList.toggle('hidden', !open);
@@ -189,10 +200,12 @@ async function openSettings(open = true) {
   if (!open) return;
 
   setSettingsStatus('');
+  populateLanguageOptions();
   const settings = await getSettings();
   el('llm-key').value = settings.llmKey || '';
   el('llm-model').value = settings.llmModel || '';
   el('llm-base').value = settings.llmBaseUrl || '';
+  el('output-language').value = settings.outputLanguage || DEFAULTS.outputLanguage;
   el('places-key').value = settings.placesKey || '';
 }
 
@@ -204,6 +217,7 @@ async function saveSettingsForm() {
     llmKey: el('llm-key').value.trim(),
     llmModel: el('llm-model').value.trim() || DEFAULTS.llmModel,
     llmBaseUrl: (el('llm-base').value.trim() || DEFAULTS.llmBaseUrl).replace(/\/+$/, ''),
+    outputLanguage: el('output-language').value || DEFAULTS.outputLanguage,
     placesKey: el('places-key').value.trim(),
   };
 
