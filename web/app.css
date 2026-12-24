@@ -290,6 +290,11 @@ select:focus {
   font-size: 16px;
 }
 
+.search-row input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .search-icon {
   position: absolute;
   left: 12px;
